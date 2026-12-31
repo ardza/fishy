@@ -392,9 +392,10 @@ namespace Fishy
         static Transform BuildWeapon(Transform hand, FisherKind kind, float tilt, string weaponId)
         {
             // Weapons are built along local +Y. The hanging hand's +Y points back up the arm,
-            // so the weapon is tilted +70 degrees to point forward and up. Flat faces lie in the
-            // Y-Z plane (thin along X), so they meet the fish face-on in a swing.
+            // so the weapon is tilted +70 degrees to point forward and up. Blades (cleaver) lie in the
+            // Y-Z swing plane to hit edge-first; pans and oar blades lie across it to hit face-first.
             var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(tilt, 0f, 0f));
+            if (LoadWeaponModel(w, weaponId == "weapon.own" || Progression.Find(weaponId) == null ? "own_" + kind : weaponId.Substring(7))) return w;
             if (BuildShopWeapon(w, weaponId)) return w;
             switch (kind)
             {
@@ -443,6 +444,23 @@ namespace Fishy
                     Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, (0.17f + i * 0.06f) * len, g * 0.28f), new Vector3(0.01f, 0.03f * len, 0.03f * len), Toon.Hex("E0B84A"), new Vector3(30f, 0f, 0f));
         }
 
+        /// <summary>
+        /// The low-poly weapon model from Resources/Weapons (made by Tools/Blender/weapon_models.py,
+        /// in the same frame as the shapes below), or false if it isn't in the project.
+        /// </summary>
+        static bool LoadWeaponModel(Transform w, string name)
+        {
+            var prefab = Resources.Load<GameObject>("Weapons/Weapon_" + name);
+            if (prefab == null) return false;
+            var model = Object.Instantiate(prefab, w, false);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            FisherModel.ApplyToon(model);
+            foreach (var c in model.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            return true;
+        }
+
         /// <summary>The weapons any fisher can buy. Returns false for the fisher's own weapon.</summary>
         static bool BuildShopWeapon(Transform w, string id)
         {
@@ -450,13 +468,13 @@ namespace Fishy
             {
                 case "weapon.pan":
                     Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.14f, 0f), new Vector3(0.045f, 0.16f, 0.045f), Toon.Hex("5A3A2A"));
-                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.5f, 0f), new Vector3(0.4f, 0.035f, 0.4f), Toon.DarkSteel, new Vector3(0f, 0f, 90f));
-                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0.012f, 0.5f, 0f), new Vector3(0.32f, 0.03f, 0.32f), Toon.Hex("4A4F57"), new Vector3(0f, 0f, 90f));
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.5f, 0f), new Vector3(0.4f, 0.035f, 0.4f), Toon.DarkSteel, new Vector3(90f, 0f, 0f));
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.5f, 0.012f), new Vector3(0.32f, 0.03f, 0.32f), Toon.Hex("4A4F57"), new Vector3(90f, 0f, 0f));
                     return true;
                 case "weapon.oar":
                     Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.8f, 0f), new Vector3(0.045f, 0.9f, 0.045f), Toon.Wood);
-                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.9f, 0f), new Vector3(0.035f, 0.55f, 0.22f), Toon.Hex("C9A46A"));
-                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.6f, 0f), new Vector3(0.04f, 0.08f, 0.16f), Toon.Hex("B23A2E"));
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.9f, 0f), new Vector3(0.22f, 0.55f, 0.035f), Toon.Hex("C9A46A"));
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.6f, 0f), new Vector3(0.16f, 0.08f, 0.04f), Toon.Hex("B23A2E"));
                     Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, -0.1f, 0f), Vector3.one * 0.09f, Toon.Wood);
                     return true;
                 case "weapon.mackerel":

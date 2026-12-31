@@ -89,7 +89,7 @@ Assets/Fishy/Scripts/
   Fish/      Fish (AI on the line and on land), FishSpec (fish stats), FishSpawner
   Progression/  Progression (levels, gear, save), Shop (Bait Shack menu), LostCoins
   UI/        HUD, UIDraw
-Tools/Blender/   fisher_rig.py, fish_rig.py: rebuild the models and render previews
+Tools/Blender/   fisher_rig.py, fish_rig.py, weapon_models.py: rebuild the models and render previews
 ```
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the game design and roadmap.

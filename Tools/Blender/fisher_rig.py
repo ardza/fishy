@@ -740,6 +740,28 @@ if PREVIEW:
     rod.parent = arm_obj; rod.parent_type = 'BONE'; rod.parent_bone = "Grip.R"
     rod.matrix_parent_inverse = Matrix.Identity(4)
     rod.location = (0, -0.1, 0); rod.rotation_euler = (math.radians(-90), 0, 0)
+    WEAPON = os.environ.get("WEAPON")
+    if WEAPON:
+        # Put a weapon FBX in the hand exactly as the game does: Unity attach +Y along Grip->GripTip,
+        # +Z toward GripUp, sized in world metres while the fisher is shown at 1/ModelScale.
+        rod.hide_render = True
+        for o in reel_objs: o.hide_render = True
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.fbx(filepath=WEAPON, axis_forward='-Z', axis_up='Y')
+        wob = [o for o in bpy.data.objects if o not in before and o.type == 'MESH'][0]
+        for m in wob.data.materials:
+            h = m.name.split("C_")[-1][:6]
+            m.use_nodes = True; m.node_tree.nodes["Principled BSDF"].inputs[0].default_value = lin(h)
+            m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.85
+        arm_obj.animation_data.action = made["RodHold"]; sc.frame_set(0); bpy.context.view_layer.update()
+        g0, d0, u0, _ = grip_frame()
+        d0 = d0.normalized(); u0 = (u0 - d0 * u0.dot(d0)).normalized(); s0 = u0.cross(d0)
+        k = 1.0 / 0.76
+        Mw = Matrix.Identity(4)
+        for r in range(3):
+            Mw[r][0] = -s0[r] * k; Mw[r][1] = -u0[r] * k; Mw[r][2] = d0[r] * k; Mw[r][3] = g0[r]
+        wob.parent = arm_obj; wob.parent_type = 'BONE'; wob.parent_bone = "Grip.R"
+        wob.matrix_world = Mw
     speeds = {"Walk": 1.25, "Run": 5.0}
     fr = 0
     STILL = os.environ.get("STILL")
