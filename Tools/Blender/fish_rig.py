@@ -16,6 +16,9 @@ FISH = {
     "BruiserBass":   dict(L=1.6,  body="56704F", belly="D6D2B4", fin="3F5539", stripe="445A3E", angry=True,  chunky=0.9),
     # Lake fish: a slim zig-zagging trout with a pink side line, and a long low spotted pike.
     "SilverTrout":   dict(L=0.6,  body="8E9C86", belly="E8E2D0", fin="77836C", stripe="C98A86", angry=False, chunky=0.85, deep=0.19, pattern="lateral"),
+    # Boss: Mawgrim, the Drowned King. A huge armoured pike: plated back, a ridge of bone spikes,
+    # small burning eyes, a barnacle crown and a jaw full of teeth.
+    "Mawgrim":       dict(L=4.2,  body="3A4436", belly="8C8A6E", fin="2A3128", stripe="566150", angry=True,  chunky=0.9, deep=0.17, pattern="plates", boss=True),
     "SnappyPike":    dict(L=1.25, body="66743F", belly="D8D2A6", fin="525C35", stripe="ADAA72", angry=True,  chunky=0.85, deep=0.15, pattern="spots"),
 }
 INK, WHITE = "1E1C24", "F4F1EA"
@@ -93,6 +96,9 @@ def build(name, at=(0, 0, 0), collection=None):
             # the faces a line just above the middle of each side passes through
             zs = [v.co.z for v in f.verts]
             stripe = min(zs) < 0.012 * L < max(zs) and -0.32 * L < cy < 0.3 * L
+        elif pat == "plates":    # armour: alternating plates across the back
+            ry = int((cy / L + 0.5) * 11); rz = int((cz / L + 0.2) * 14)
+            stripe = cz > -0.01 * L and (ry + rz) % 2 == 0 and -0.4 * L < cy < 0.3 * L
         elif pat == "spots":     # pale spots scattered over the back and sides
             stripe = cz > -0.02 * L and spot_rng.random() < 0.15 and -0.35 * L < cy < 0.28 * L
         else:
@@ -118,20 +124,20 @@ def build(name, at=(0, 0, 0), collection=None):
     tw = lambda co: {"Tail": 1}
     fin([(0.3 * L, 0), (0.56 * L, 0.24 * L), (0.5 * L, 0.02 * L), (0.5 * L, -0.02 * L), (0.56 * L, -0.24 * L)], 0.012 * L, sp["fin"], tw)
     # Dorsal fin with spikes (spikier when angry)
-    spikes = 4 if sp["angry"] else 3
+    spikes = 7 if sp.get("boss") else (4 if sp["angry"] else 3)
     # The fin's base follows the top of the body and sinks a little into it, so it is always attached.
     def body_r(y):
         return prof(max(0.0, min(1.0, (y + 0.5 * L) / (0.82 * L))))
     dp = sp.get("deep", 0.26)
     top = lambda y: L * body_r(y) * (dp * ch - 0.02) * 0.82
     bottom = lambda y: -L * body_r(y) * (dp * ch + 0.02) * 0.82
-    y_a, y_b = -0.16 * L, 0.2 * L
+    y_a, y_b = (-0.3 * L, 0.24 * L) if sp.get("boss") else (-0.16 * L, 0.2 * L)
     pts = []
     for k in range(spikes):
         y0 = y_a + k / spikes * (y_b - y_a)
         y1 = y_a + (k + 0.6) / spikes * (y_b - y_a)
         pts.append((y0, top(y0) + (0.02 if k else 0.0) * L))
-        pts.append((y1, top(y1) + (0.13 if sp["angry"] else 0.1) * L * (1 - 0.25 * k / spikes)))
+        pts.append((y1, top(y1) + (0.09 if sp.get("boss") else 0.13 if sp["angry"] else 0.1) * L * (1 - 0.25 * k / spikes)))
     pts.append((y_b, top(y_b)))
     # back along the base, inside the body
     for k in range(6, -1, -1):
@@ -150,15 +156,37 @@ def build(name, at=(0, 0, 0), collection=None):
     for s in (1, -1):
         ex = 0.15 * L * s * ch
         ex = 0.085 * L * s * ch
-        finish(ellip((ex + 0.01 * L * s, -0.29 * L, 0.07 * L), (0.075 * L, 0.075 * L, 0.078 * L), segsu=20, segsv=12), WHITE, bw)
-        finish(ellip((ex + 0.08 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.015 * L, 0.015 * L), segsu=10, segsv=6), INK, bw)
+        if sp.get("boss"):   # sockets, not big cartoon whites
+            finish(ellip((ex + 0.03 * L * s, -0.3 * L, 0.066 * L), (0.05 * L, 0.045 * L, 0.04 * L), segsu=12, segsv=8), INK, bw)
+        else:
+            finish(ellip((ex + 0.01 * L * s, -0.29 * L, 0.07 * L), (0.075 * L, 0.075 * L, 0.078 * L), segsu=20, segsv=12), WHITE, bw)
+        if sp.get("boss"):   # small, deep-set, burning eyes
+            finish(ellip((ex + 0.075 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.03 * L, 0.03 * L), segsu=10, segsv=6), "FFB020", bw)
+            finish(ellip((ex + 0.082 * L * s, -0.315 * L, 0.066 * L), (0.006 * L, 0.012 * L, 0.012 * L), segsu=8, segsv=6), INK, bw)
+        else:
+            finish(ellip((ex + 0.08 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.015 * L, 0.015 * L), segsu=10, segsv=6), INK, bw)
         if sp["angry"]:
-            v = ellip((ex + 0.02 * L * s, -0.29 * L, 0.155 * L), (0.06 * L, 0.02 * L, 0.014 * L), segsu=6, segsv=4)
-            bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.29 * L, 0.155 * L), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
+            bz = 0.1 * L if sp.get("boss") else 0.155 * L   # the boss's heavy brow sits on its skull
+            v = ellip((ex + 0.02 * L * s, -0.29 * L, bz), (0.06 * L, 0.025 * L, 0.016 * L), segsu=6, segsv=4)
+            bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.29 * L, bz), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
             finish(v, INK, bw)
     # Lips and teeth
     finish(ellip((0, -0.5 * L, -0.03 * L), (0.06 * L, 0.03 * L, 0.025 * L), segsu=8, segsv=4), "6E4A3A", bw)
-    if sp["angry"]:
+    if sp.get("boss"):
+        # A long pike jaw lined with teeth, and a crown of barnacles on the head.
+        for k in range(6):
+            for s in (1, -1):
+                r = bmesh.ops.create_cone(bm, cap_ends=True, segments=4, radius1=0.012 * L, radius2=0.0, depth=0.04 * L)
+                M = Matrix.Translation((0.045 * L * s, -0.49 * L + k * 0.025 * L, -0.055 * L)) @ Matrix.Rotation(math.radians(180), 4, 'X')
+                bmesh.ops.transform(bm, matrix=M, verts=r["verts"]); finish(r["verts"], "E8E0C4", bw)
+        import random as _rr; crng = _rr.Random(3)
+        for k in range(9):
+            a = k / 9 * math.pi - math.pi / 2
+            p = (math.sin(a) * 0.06 * L, -0.22 * L + crng.uniform(-0.04, 0.04) * L, top(-0.22 * L) - 0.005 * L)
+            r = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.022 * L, radius2=0.012 * L, depth=crng.uniform(0.035, 0.06) * L)
+            bmesh.ops.transform(bm, matrix=Matrix.Translation(p) @ Matrix.Rotation(math.radians(crng.uniform(-15, 15)), 4, 'Y'), verts=r["verts"])
+            finish(r["verts"], "C9C2A6" if k % 2 else "A69E80", bw)
+    elif sp["angry"]:
         for s in (1, -1):
             r = bmesh.ops.create_cube(bm, size=1)
             bmesh.ops.transform(bm, matrix=Matrix.Translation((0.028 * L * s, -0.515 * L, -0.06 * L)) @ Matrix.Diagonal((0.022 * L, 0.012 * L, 0.03 * L, 1)), verts=r["verts"])
@@ -177,6 +205,9 @@ def build(name, at=(0, 0, 0), collection=None):
     mo.parent = ao
     md = mo.modifiers.new("Skeleton", 'ARMATURE'); md.object = ao
     return ao, mo
+
+def _o_env(k):
+    import os; return os.environ.get(k)
 
 if MODE == "export":
     import os
@@ -197,6 +228,7 @@ else:
     sc = bpy.context.scene
     LINE = [("PebblePerch", (-3.0, 0.2, 0.32), 70), ("SilverTrout", (-2.0, 0.1, 0.35), 75), ("GrumpyGrouper", (-0.85, 0, 0.5), -105),
             ("SnappyPike", (0.6, 0.2, 0.45), 72), ("BruiserBass", (2.4, 0.3, 0.75), 75)]
+    if _o_env("BOSS"): LINE = [("Mawgrim", (0.6, 2.2, 0.9), 70), ("BruiserBass", (-2.4, 0.3, 0.75), 75)]
     fish = [build(n, at) for n, at, _ in LINE]
     for ao, _ in fish:
         for b in ao.pose.bones: b.rotation_mode = 'XYZ'

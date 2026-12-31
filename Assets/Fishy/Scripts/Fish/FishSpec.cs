@@ -21,6 +21,10 @@ namespace Fishy
         public float TelegraphTime;   // the tell before a lunge
         public int Value;
         public float SpawnWeight;
+        /// <summary>A boss: only comes for its own lure, fights with a BossBrain, has a title on its health bar.</summary>
+        public bool Boss;
+        public string Title;
+        public string BarName => string.IsNullOrEmpty(Title) ? Name : Name + ", " + Title;
 
         public static readonly FishSpec PebblePerch = new FishSpec
         {
@@ -69,7 +73,20 @@ namespace Fishy
             Value = 25, SpawnWeight = 1.6f
         };
 
-        public static readonly FishSpec[] All = { PebblePerch, SilverTrout, GrumpyGrouper, SnappyPike, BruiserBass };
+        /// <summary>
+        /// The first boss: an ancient armoured pike, four metres of it, that lives at the bottom of the lake.
+        /// Only the Drowned Crown Lure brings it up. Fights in three phases (see BossBrain).
+        /// </summary>
+        public static readonly FishSpec DrownedKing = new FishSpec
+        {
+            Name = "Mawgrim", Title = "the Drowned King", Length = 4.2f, Boss = true,
+            Body = Toon.Hex("3A4436"), Belly = Toon.Hex("8C8A6E"), Fin = Toon.Hex("2A3128"),
+            Speed = 2.6f, Depth = 2.4f, MaxStamina = 240f, Pull = 0.8f, PullChangeRate = 1.1f,
+            Health = 900f, Poise = 150f, Aggressive = true, Damage = 34f, LungeSpeed = 14f, TelegraphTime = 0.8f,
+            Value = 600, SpawnWeight = 0f
+        };
+
+        public static readonly FishSpec[] All = { PebblePerch, SilverTrout, GrumpyGrouper, SnappyPike, BruiserBass, DrownedKing };
 
         /// <summary>Better hooks attract bigger fish; bait decides who's around.</summary>
         static float Weight(FishSpec s) => s.SpawnWeight * (s == BruiserBass ? 1f + 0.35f * Progression.HookTier : 1f) * Progression.BaitAppeal(s);

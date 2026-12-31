@@ -38,7 +38,9 @@ The game builds itself when you press Play. To stop it building in a scene, add 
 | Show controls | H | Create | View |
 | Pause menu (settings, quit) | Esc | Options | Menu |
 
-Options / Menu still opens the Bait Shack when you stand at its counter; anywhere else it pauses. The pause menu's settings (volume, music, camera speed, invert Y, rumble) are saved. In co-op the pause menu and shop don't stop time, since your friends are still playing.
+Options / Menu still opens the Bait Shack when you stand at its counter; anywhere else it pauses. **Goal:** beat Mawgrim, the Drowned King. Buy the Drowned Crown Lure at the Bait Shack, fish with it, and survive the fight on the sand.
+
+The pause menu's settings (volume, music, camera speed, invert Y, rumble) are saved. In co-op the pause menu and shop don't stop time, since your friends are still playing.
 
 **PS5 DualSense:** plug it in with USB or pair it over Bluetooth. On-screen prompts switch to PlayStation buttons as soon as you touch it, the controller rumbles on bites, line tension and hits, and the light bar glows your fisher's coat colour. Controllers need the new Input System, which the Universal 3D template uses by default.
 

@@ -48,6 +48,7 @@ namespace Fishy
             public float lostX, lostY, lostZ;
             public int totalCaught;
             public int fisher;
+            public List<string> bossesFelled = new List<string>();
         }
 
         public static SaveData Data { get; private set; }
@@ -112,6 +113,7 @@ namespace Fishy
             Item("bait.cheese", GearSlot.Bait, "Stinky Cheese", "Grumpy Groupers can't resist it.", 70, 0f),
             Item("bait.spinner", GearSlot.Bait, "Shiny Spinner", "Little fish ignore it. Pike and Bruiser Bass love it.", 140, 0f),
             Item("bait.chum", GearSlot.Bait, "Mystery Chum", "Big fish frenzy: fast bites, angrier fish, +50% coins.", 300, 0f),
+            Item("bait.kinglure", GearSlot.Bait, "Drowned Crown Lure", "Something huge sleeps at the bottom of the lake. This wakes it. BOSS", 450, 0f),
 
             // Boats (open water comes later)
             Item("boat.duck", GearSlot.Boat, "Rubber Duck Raft", "Squeaky. Seats one.", 200, 0f, Toon.Yellow, true),
@@ -374,6 +376,7 @@ namespace Fishy
             public float Notice = 9f;              // metres a fish will come from
             public int NibblesMin = 1, NibblesMax = 3;
             public float Perch = 1f, Trout = 1f, Grouper = 1f, Pike = 1f, Bass = 1f;   // how much each fish wants it
+            public float Boss = 0f;                // only the boss lure brings a boss
             public float FishStamina = 1f;         // fish start this fresh on the line
             public float Coins = 1f;
         }
@@ -382,6 +385,7 @@ namespace Fishy
         static readonly BaitInfo Worms = new BaitInfo { Notice = 12f, NibblesMin = 0, NibblesMax = 2, Trout = 2.5f };
         static readonly BaitInfo Cheese = new BaitInfo { Notice = 10f, Perch = 0.5f, Trout = 0.5f, Grouper = 3f, Pike = 0.5f, Bass = 0.8f };
         static readonly BaitInfo Spinner = new BaitInfo { Notice = 13f, Perch = 0.15f, Trout = 0.7f, Grouper = 1f, Pike = 2.5f, Bass = 2.5f };
+        static readonly BaitInfo KingLure = new BaitInfo { Notice = 22f, NibblesMin = 1, NibblesMax = 2, Perch = 0f, Trout = 0f, Grouper = 0f, Pike = 0f, Bass = 0f, Boss = 1f };
         static readonly BaitInfo Chum = new BaitInfo { Notice = 15f, NibblesMin = 0, NibblesMax = 1, Perch = 0.4f, Trout = 0.5f, Grouper = 1.5f, Pike = 2f, Bass = 3f, FishStamina = 1.3f, Coins = 1.5f };
 
         public static BaitInfo Bait
@@ -394,6 +398,7 @@ namespace Fishy
                     case "bait.cheese": return Cheese;
                     case "bait.spinner": return Spinner;
                     case "bait.chum": return Chum;
+                    case "bait.kinglure": return KingLure;
                     default: return Bread;
                 }
             }
@@ -403,11 +408,28 @@ namespace Fishy
         public static float BaitAppeal(FishSpec s)
         {
             var b = Bait;
+            if (s.Boss) return b.Boss;
             if (s == FishSpec.BruiserBass) return b.Bass;
             if (s == FishSpec.SnappyPike) return b.Pike;
             if (s == FishSpec.GrumpyGrouper) return b.Grouper;
             if (s == FishSpec.SilverTrout) return b.Trout;
             return b.Perch;
+        }
+
+        // ---------- bosses ----------
+
+        public static bool BossFelled(FishSpec s) => Data != null && Data.bossesFelled != null && Data.bossesFelled.Contains(s.Name);
+
+        /// <summary>Marks a boss beaten. The first time, it also gives the Crown of the Shore. Returns true the first time.</summary>
+        public static bool FellBoss(FishSpec s)
+        {
+            if (Data == null) Load();
+            if (Data.bossesFelled == null) Data.bossesFelled = new List<string>();
+            if (Data.bossesFelled.Contains(s.Name)) return false;
+            Data.bossesFelled.Add(s.Name);
+            if (!Data.owned.Contains("hat.crown")) Data.owned.Add("hat.crown");
+            Save();
+            return true;
         }
 
         /// <summary>Coat colour: the outfit's, or the fisher's own for the classic coat.</summary>

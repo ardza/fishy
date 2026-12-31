@@ -414,7 +414,8 @@ namespace Fishy
             // Footer: your save, and how to drive the menu.
             if (screen == Screen.Title && Progression.Data != null)
             {
-                string save = $"Level {Progression.PlayerLevel}   ·   {Progression.Coins} coins   ·   {Progression.Data.totalCaught} fish caught";
+                string goal = Progression.BossFelled(FishSpec.DrownedKing) ? "Mawgrim felled" : "Goal: fell Mawgrim, the Drowned King";
+                string save = $"Level {Progression.PlayerLevel}   ·   {Progression.Coins} coins   ·   {Progression.Data.totalCaught} fish caught   ·   {goal}";
                 GUI.Label(new Rect(x, sh - 96 * s, sw, 30 * s), save, Colored(UIDraw.Style(18), Toon.Sand));
             }
             string hint = GameInput.Current == GameInput.Device.KeyboardMouse

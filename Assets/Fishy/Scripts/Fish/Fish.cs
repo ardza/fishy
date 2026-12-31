@@ -9,7 +9,7 @@ namespace Fishy
     /// and big ones get up and fight with telegraphed lunges.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class Fish : MonoBehaviour
+    public partial class Fish : MonoBehaviour
     {
         public enum State { Swim, Approach, Nibble, Biting, Hooked, Airborne, Land, Flee, Dead }
         enum LandPhase { Flop, Stalk, Telegraph, Lunge, Cooldown }
@@ -22,7 +22,7 @@ namespace Fishy
         public float Health { get; private set; }
         public bool CanBeHit => Current == State.Land || Current == State.Airborne;
         public bool IsFighting => Current == State.Land && Spec.Aggressive;
-        public bool IsTelegraphing => Current == State.Land && (Puppet ? netTelegraph : phase == LandPhase.Telegraph);
+        public bool IsTelegraphing => Current == State.Land && (Puppet ? netTelegraph : Spec.Boss ? BossTelegraphing : phase == LandPhase.Telegraph);
 
         Rigidbody rb;
         Collider col;
@@ -52,7 +52,7 @@ namespace Fishy
             var rb = go.AddComponent<Rigidbody>();
             rb.isKinematic = true;
             rb.useGravity = true;
-            rb.mass = spec.Length * 4f;
+            rb.mass = spec.Boss ? 400f : spec.Length * 4f;
             rb.interpolation = RigidbodyInterpolation.None; // moved by script while swimming
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
@@ -285,6 +285,7 @@ namespace Fishy
             rb.constraints = RigidbodyConstraints.None;
             rb.linearDamping = 0.3f;
             rb.angularDamping = 2f;
+            if (Spec.Boss) { BossOnLand(); return; }
             if (Spec.Aggressive) GameState.Say($"The {Spec.Name} wants to fight!", Toon.Red);
         }
 
@@ -312,6 +313,7 @@ namespace Fishy
 
         void LandUpdate(float dt)
         {
+            if (Spec.Boss) { BossUpdate(dt); return; }
             visual.localRotation = Quaternion.Slerp(visual.localRotation, Quaternion.identity, 10f * dt);
             SquashAndStretch(dt);
             if (World.IsInWater(transform.position))
@@ -452,6 +454,7 @@ namespace Fishy
 
         void Poise(float damage, bool heavy, float poiseMult)
         {
+            if (Spec.Boss) { BossPoise(damage, heavy, poiseMult); return; }
             if (Spec.Aggressive && Current == State.Land)
             {
                 poise -= damage * (heavy ? 1.5f : 1f) * poiseMult;
@@ -479,8 +482,10 @@ namespace Fishy
             rb.isKinematic = true;
             rb.interpolation = RigidbodyInterpolation.None;
             col.enabled = false;
-            int value = Mathf.RoundToInt(Spec.Value * Progression.Bait.Coins);
+            bool firstBoss = Spec.Boss && !Progression.BossFelled(Spec);
+            int value = Spec.Boss ? (firstBoss ? Spec.Value : 200) : Mathf.RoundToInt(Spec.Value * Progression.Bait.Coins);
             GameState.AddCatch(Spec.Name, value);
+            if (Spec.Boss) BossFelledHere(firstBoss);
             if (NetKey != 0) { Net.SendFishGone(NetKey, true, value, Spec.Name); NetKey = 0; }   // everyone gets the coins
             Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{value} coins", Toon.Yellow, 0.9f);
             Sfx.At(Sfx.S.Coin, transform.position);
@@ -601,6 +606,7 @@ namespace Fishy
 
         void OnDestroy()
         {
+            OnDestroyBoss();
             if (!Puppet && NetKey != 0 && Net.Online) Net.SendFishGone(NetKey, false, 0, Spec.Name);
         }
 
@@ -654,7 +660,9 @@ namespace Fishy
             if (!Puppet || Current == State.Dead) return;
             if (caught)
             {
+                bool firstBoss = Spec.Boss && !Progression.BossFelled(Spec);
                 GameState.AddCatch(Spec.Name, value);
+                if (Spec.Boss) BossFelledHere(firstBoss);
                 Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{value} coins", Toon.Yellow, 0.9f);
                 Sfx.At(Sfx.S.Coin, transform.position);
                 Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);

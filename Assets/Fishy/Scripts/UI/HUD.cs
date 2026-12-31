@@ -13,6 +13,17 @@ namespace Fishy
 
         bool showHelp = true;
         static bool helpRequested;
+        static string bannerBig, bannerSmall;
+        static float bannerAt, bannerUntil;
+
+        /// <summary>A big centre-screen title, e.g. when a boss falls.</summary>
+        public static void Banner(string big, string small, float seconds)
+        {
+            bannerBig = big;
+            bannerSmall = small;
+            bannerAt = Time.unscaledTime;
+            bannerUntil = Time.unscaledTime + seconds;
+        }
         /// <summary>Show the controls panel (from the pause menu).</summary>
         public static void ShowControls() => helpRequested = true;
         float helpAutoHideAt;
@@ -102,9 +113,9 @@ namespace Fishy
                 float w = Mathf.Min(820 * s, Screen.width - 80 * s);
                 float bxx = (Screen.width - w) / 2f, byy = Screen.height - 70 * s;
                 GUI.color = new Color(0, 0, 0, 0.6f);
-                GUI.Label(new Rect(bxx + 2, byy - 36 * s + 2, w, 34 * s), boss.Spec.Name, title);
+                GUI.Label(new Rect(bxx + 2, byy - 36 * s + 2, w, 34 * s), boss.Spec.BarName, title);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(bxx, byy - 36 * s, w, 34 * s), boss.Spec.Name, title);
+                GUI.Label(new Rect(bxx, byy - 36 * s, w, 34 * s), boss.Spec.BarName, title);
                 Fill(new Rect(bxx - 2, byy - 2, w + 4, 16 * s + 4), new Color(0.66f, 0.6f, 0.48f));
                 Fill(new Rect(bxx, byy, w, 16 * s), new Color(0.07f, 0.05f, 0.05f));
                 Fill(new Rect(bxx, byy, w * Mathf.Clamp01(boss.Health / boss.Spec.Health), 16 * s), new Color(0.49f, 0.08f, 0.08f));
@@ -130,6 +141,23 @@ namespace Fishy
                 GUI.Label(r, t.Text, chip);
                 GUI.color = Color.white;
                 ty += 48 * s;
+            }
+
+            // ---- Banner (boss felled)
+            if (bannerBig != null && Time.unscaledTime < bannerUntil)
+            {
+                float age = Time.unscaledTime - bannerAt, left = bannerUntil - Time.unscaledTime;
+                float a = Mathf.Clamp01(age * 2f) * Mathf.Clamp01(left);
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, a);
+                Fill(new Rect(0, Screen.height * 0.3f, Screen.width, 150 * s), new Color(0, 0, 0, 0.6f));
+                var bs = new GUIStyle(big);
+                bs.normal.textColor = new Color(0.95f, 0.78f, 0.3f);
+                GUI.Label(new Rect(0, Screen.height * 0.3f + 8 * s, Screen.width, 90 * s), bannerBig, bs);
+                var ss = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
+                ss.normal.textColor = Color.white;
+                GUI.Label(new Rect(Screen.width * 0.15f, Screen.height * 0.3f + 92 * s, Screen.width * 0.7f, 50 * s), bannerSmall, ss);
+                GUI.color = old;
             }
 
             // ---- Death
