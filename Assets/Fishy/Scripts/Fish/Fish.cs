@@ -22,7 +22,7 @@ namespace Fishy
         public float Health { get; private set; }
         public bool CanBeHit => Current == State.Land || Current == State.Airborne;
         public bool IsFighting => Current == State.Land && Spec.Aggressive;
-        public bool IsTelegraphing => Current == State.Land && phase == LandPhase.Telegraph;
+        public bool IsTelegraphing => Current == State.Land && (Puppet ? netTelegraph : phase == LandPhase.Telegraph);
 
         Rigidbody rb;
         Collider col;
@@ -152,6 +152,7 @@ namespace Fishy
 
         void Start()
         {
+            if (Puppet) return;   // a friend's fish: its state comes from their game
             Stamina = Spec.MaxStamina;
             Health = Spec.Health;
             Current = State.Swim;
@@ -168,6 +169,13 @@ namespace Fishy
             // Modelled fish: the back half sways and the tail fin follows a beat later.
             if (spineBone != null) spineBone.localRotation = spineRest * Quaternion.AngleAxis(Mathf.Sin(tailT) * 14f, spineAxis);
             if (tailBone != null) tailBone.localRotation = tailRest * Quaternion.AngleAxis(Mathf.Sin(tailT - 0.9f) * 28f, tailAxis);
+
+            if (Puppet)
+            {
+                PuppetUpdate(dt);
+                UpdateColor();
+                return;
+            }
 
             switch (Current)
             {
@@ -261,6 +269,7 @@ namespace Fishy
 
         void OnCollisionEnter(Collision c)
         {
+            if (Puppet) return;
             if (Current == State.Airborne && !World.IsInWater(transform.position)) EnterLand();
         }
 
@@ -311,7 +320,7 @@ namespace Fishy
                 return;
             }
 
-            var player = NearestPlayer(out float dist);
+            var player = NearestTarget(out float dist, out var friend);
             phaseT -= dt;
 
             switch (phase)
@@ -367,8 +376,9 @@ namespace Fishy
                     if (!lungeHit && player != null && dist < Spec.Length * 0.6f + 0.7f)
                     {
                         lungeHit = true;
-                        if (player.Stats.TakeHit(Spec.Damage, transform.position))
-                            player.Nudge((player.transform.position - transform.position).normalized * 6f);
+                        if (friend != null) Net.SendFishBite(friend.Id, Spec.Damage, transform.position);
+                        else if (player.GetComponent<PlayerController>() is PlayerController pc && pc.Stats.TakeHit(Spec.Damage, transform.position))
+                            pc.Nudge((pc.transform.position - transform.position).normalized * 6f);
                     }
                     if (phaseT <= 0f)
                     {
@@ -408,24 +418,40 @@ namespace Fishy
         public void TakeHit(float damage, Vector3 from, float knockback, bool heavy, float poiseMult)
         {
             if (!CanBeHit) return;
+            if (Puppet)
+            {
+                // A friend's fish: their game decides what the hit does; show it straight away here.
+                Net.SendFishHit(NetKey, damage, from, knockback, heavy, poiseMult);
+                HitEffects(heavy);
+                return;
+            }
             Health -= damage;
-            flashUntil = Time.time + 0.12f;
             Vector3 dir = transform.position - from;
             dir.y = 0f;
             dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
             rb.AddForce(dir * knockback / Mathf.Max(0.6f, Spec.Length) + Vector3.up * 2f, ForceMode.VelocityChange);
-            Splash.Spawn(transform.position + Vector3.up * 0.3f, 0.3f + Spec.Length * 0.2f, Color.white);
-            Juice.Pow(transform.position + Vector3.up * 0.6f, Juice.HitWord(heavy), heavy ? Toon.Orange : Toon.Yellow, heavy ? 1.3f : 1f);
-            Juice.Sparks(transform.position + Vector3.up * 0.3f, heavy ? Toon.Orange : Toon.Yellow, heavy ? 9 : 5);
-            Sfx.At(heavy ? Sfx.S.Thud : Sfx.S.Bonk, transform.position, 1f, heavy ? 1f : 1.1f - Spec.Length * 0.2f);
-            Juice.Shake(heavy ? 0.35f : 0.15f);
+            HitEffects(heavy);
 
             if (Health <= 0f)
             {
                 Die();
                 return;
             }
+            Poise(damage, heavy, poiseMult);
+        }
 
+        void HitEffects(bool heavy)
+        {
+            flashUntil = Time.time + 0.12f;
+            Splash.Spawn(transform.position + Vector3.up * 0.3f, 0.3f + Spec.Length * 0.2f, Color.white);
+            Juice.Pow(transform.position + Vector3.up * 0.6f, Juice.HitWord(heavy), heavy ? Toon.Orange : Toon.Yellow, heavy ? 1.3f : 1f);
+            Juice.Sparks(transform.position + Vector3.up * 0.3f, heavy ? Toon.Orange : Toon.Yellow, heavy ? 9 : 5);
+            Sfx.At(heavy ? Sfx.S.Thud : Sfx.S.Bonk, transform.position, 1f, heavy ? 1f : 1.1f - Spec.Length * 0.2f);
+            Juice.Shake(heavy ? 0.35f : 0.15f);
+        }
+
+        void Poise(float damage, bool heavy, float poiseMult)
+        {
             if (Spec.Aggressive && Current == State.Land)
             {
                 poise -= damage * (heavy ? 1.5f : 1f) * poiseMult;
@@ -455,6 +481,7 @@ namespace Fishy
             col.enabled = false;
             int value = Mathf.RoundToInt(Spec.Value * Progression.Bait.Coins);
             GameState.AddCatch(Spec.Name, value);
+            if (NetKey != 0) { Net.SendFishGone(NetKey, true, value, Spec.Name); NetKey = 0; }   // everyone gets the coins
             Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{value} coins", Toon.Yellow, 0.9f);
             Sfx.At(Sfx.S.Coin, transform.position);
             Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
@@ -472,6 +499,7 @@ namespace Fishy
 
         public void Hook()
         {
+            Publish();
             Current = State.Hooked;
             Stamina = Spec.MaxStamina;
         }
@@ -488,6 +516,7 @@ namespace Fishy
         /// <summary>The fish gets away (line snapped, too slow, scared...).</summary>
         public void Escape()
         {
+            Unpublish();
             rod = null;
             scaredUntil = Time.time + 8f;
             Current = State.Flee;
@@ -499,6 +528,7 @@ namespace Fishy
 
         public void LoseInterest()
         {
+            Unpublish();
             rod = null;
             Current = State.Swim;
             scaredUntil = Time.time + 3f;
@@ -507,6 +537,7 @@ namespace Fishy
         /// <summary>Launches the fish in an arc so it lands at landPoint.</summary>
         public void Yank(Vector3 landPoint)
         {
+            Publish();
             rod = null;
             Current = State.Airborne;
             rb.isKinematic = false;
@@ -534,6 +565,114 @@ namespace Fishy
             visual.localScale = Vector3.one;
             visual.localPosition = Vector3.zero;
             Escape();
+        }
+
+        // ---------- co-op ----------
+        // A fish you hook is shared: friends see it on the line and on the sand, can hit it, and it can
+        // bite them. Your game runs it; theirs show a copy (a "puppet") and send their hits to you.
+
+        /// <summary>0 while the fish is only in your game.</summary>
+        public uint NetKey { get; private set; }
+        public bool Puppet { get; private set; }
+        /// <summary>Yours and shared: your game sends its state to friends.</summary>
+        public bool SharedByMe => NetKey != 0 && !Puppet && (Current == State.Hooked || Current == State.Airborne || Current == State.Land);
+        public int SpecIndex => System.Array.IndexOf(FishSpec.All, Spec);
+
+        static uint keyCounter;
+        Vector3 netPos;
+        Quaternion netRot;
+        bool netTelegraph;
+
+        void Publish()
+        {
+            if (Puppet || NetKey != 0 || !Net.Online) return;
+            keyCounter = (keyCounter + 1) & 0xFFFFFF;
+            if (keyCounter == 0) keyCounter = 1;
+            NetKey = ((uint)Net.LocalId << 24) | keyCounter;
+        }
+
+        void Unpublish()
+        {
+            if (Puppet || NetKey == 0) return;
+            Net.SendFishGone(NetKey, false, 0, Spec.Name);
+            NetKey = 0;
+        }
+
+        void OnDestroy()
+        {
+            if (!Puppet && NetKey != 0 && Net.Online) Net.SendFishGone(NetKey, false, 0, Spec.Name);
+        }
+
+        public static Fish Find(uint key)
+        {
+            if (key == 0) return null;
+            foreach (var f in All) if (f != null && f.NetKey == key) return f;
+            return null;
+        }
+
+        /// <summary>A friend's shared fish, shown in your game.</summary>
+        public static Fish SpawnPuppet(int specIndex, uint key, Vector3 position, Quaternion rotation)
+        {
+            var spec = FishSpec.All[Mathf.Clamp(specIndex, 0, FishSpec.All.Length - 1)];
+            var f = Spawn(spec, position);
+            f.Puppet = true;
+            f.NetKey = key;
+            f.transform.rotation = rotation;
+            f.netPos = position;
+            f.netRot = rotation;
+            return f;
+        }
+
+        /// <summary>The owner's latest word on this fish.</summary>
+        public void ApplyNet(State state, Vector3 position, Quaternion rotation, float health, bool telegraph)
+        {
+            if (!Puppet || Current == State.Dead) return;
+            if (state == State.Land && Current != State.Land)
+            {
+                Juice.Dust(position, 6, 0.4f);
+                Sfx.At(Sfx.S.Flop, position, 0.8f);
+            }
+            Current = state;
+            Health = health;
+            netPos = position;
+            netRot = rotation;
+            netTelegraph = telegraph;
+        }
+
+        /// <summary>The owner says it's gone: caught (everyone gets the coins) or got away.</summary>
+        public void NetGone(bool caught, int value)
+        {
+            if (!Puppet || Current == State.Dead) return;
+            if (caught)
+            {
+                GameState.AddCatch(Spec.Name, value);
+                Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{value} coins", Toon.Yellow, 0.9f);
+                Sfx.At(Sfx.S.Coin, transform.position);
+                Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
+                Current = State.Dead;
+                timer = 0.35f;
+                col.enabled = false;
+            }
+            else
+            {
+                if (World.IsInWater(transform.position))
+                    Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 1f, Color.white);
+                Destroy(gameObject);
+            }
+        }
+
+        void PuppetUpdate(float dt)
+        {
+            if (Current == State.Dead) { DeadUpdate(dt); return; }
+            float k = 1f - Mathf.Exp(-14f * dt);
+            transform.position = Vector3.Lerp(transform.position, netPos, k);
+            transform.rotation = Quaternion.Slerp(transform.rotation, netRot, k);
+            if (Current == State.Hooked) visual.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 18f) * 20f);
+            else visual.localRotation = Quaternion.Slerp(visual.localRotation, Quaternion.identity, 10f * dt);
+            if (netTelegraph)
+                visual.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.03f, 0f, -0.1f);
+            else
+                visual.localPosition = Vector3.Lerp(visual.localPosition, Vector3.zero, 10f * dt);
         }
 
         // ---------- helpers ----------
@@ -571,13 +710,28 @@ namespace Fishy
                 Spec.Length * 0.35f + 0.25f, ~0, QueryTriggerInteraction.Ignore) && rb.linearVelocity.y < 0.5f;
         }
 
-        void FacePlayer(PlayerController p, float dt, float speed)
+        void FacePlayer(Transform p, float dt, float speed)
         {
             if (p == null) return;
             Vector3 to = p.transform.position - transform.position;
             to.y = 0f;
             if (to.sqrMagnitude < 0.01f) return;
             rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-speed * dt)));
+        }
+
+        /// <summary>The closest living fisher: you, or (in co-op, for a fish you own) a friend.</summary>
+        Transform NearestTarget(out float dist, out RemoteFisher friend)
+        {
+            friend = null;
+            var me = NearestPlayer(out dist);
+            Transform best = me != null ? me.transform : null;
+            foreach (var r in Net.Friends)
+            {
+                if (r == null || r.IsDead) continue;
+                float d = Vector3.Distance(r.transform.position, transform.position);
+                if (d < dist) { dist = d; best = r.transform; friend = r; }
+            }
+            return best;
         }
 
         PlayerController NearestPlayer(out float dist)

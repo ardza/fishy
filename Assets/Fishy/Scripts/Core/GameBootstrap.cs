@@ -13,7 +13,7 @@ namespace Fishy
         static void AutoStart()
         {
             if (GameObject.Find("FishyOff") != null) return;
-            if (FindFirstObjectByType<GameBootstrap>() != null) return;
+            if (FindAnyObjectByType<GameBootstrap>() != null) return;
             new GameObject("Fishy Game").AddComponent<GameBootstrap>();
         }
 

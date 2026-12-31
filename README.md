@@ -49,7 +49,7 @@ Co-op uses Unity Relay, so friends join with a short code and nobody has to touc
 - **Host:** choose **Host co-op** on the title screen (or in the pause menu). The invite code is copied for you; send it to your friends. It also shows in the top-right corner and in the pause menu.
 - **Join:** choose **Join co-op**, type or paste the code (Ctrl+V), and press Enter.
 - Everyone needs the **same build**. A friend on a different version is turned away with a message saying so.
-- For now you see each other fishing and fighting, but each player has their own fish and coins.
+- A fish someone hooks shows up for everyone. When it lands, pile in: anyone can hit it, it can bite any of you, and everyone gets the coins when it goes down. Fish still swimming around are only in your own game until someone hooks one.
 
 The Unity project must be linked to the Fishy Unity Cloud project (Edit > Project Settings > Services) with Relay turned on at cloud.unity.com.
 

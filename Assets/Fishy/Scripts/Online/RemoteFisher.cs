@@ -37,6 +37,7 @@ namespace Fishy
         string lastBaseClip, lastUpperClip;
 
         public string Label => $"P{Id + 1}  {kind}";
+        public bool IsDead => dead;
 
         public void ApplyLook(FisherKind k, FisherBuilder.Loadout g)
         {

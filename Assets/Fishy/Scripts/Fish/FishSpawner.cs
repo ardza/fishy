@@ -19,7 +19,7 @@ namespace Fishy
         {
             int inSea = 0;
             foreach (var f in Fish.All)
-                if (f != null && f.Current != Fish.State.Dead) inSea++;
+                if (f != null && !f.Puppet && f.Current != Fish.State.Dead) inSea++;
 
             if (inSea < TargetCount && Time.time >= nextSpawn)
             {

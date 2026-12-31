@@ -57,8 +57,9 @@ namespace Fishy
             }
 
             Light sun = null;
-            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (l.type == LightType.Directional) { sun = l; break; }
+            // (Resources.FindObjectsOfTypeAll also sees prefabs and hidden objects, so keep only live scene lights.)
+            foreach (var l in Resources.FindObjectsOfTypeAll<Light>())
+                if (l.type == LightType.Directional && l.gameObject.scene.IsValid() && l.gameObject.activeInHierarchy) { sun = l; break; }
             if (sun == null)
             {
                 sun = new GameObject("Sun").AddComponent<Light>();

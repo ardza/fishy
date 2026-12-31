@@ -45,6 +45,8 @@ namespace Fishy
         public static float StatusAt { get; private set; }
         public static int LocalId { get; private set; }
         public static int PlayerCount => Online ? 1 + remotes.Count : 1;
+        /// <summary>Friends' fishers in your game.</summary>
+        public static IEnumerable<RemoteFisher> Friends => remotes.Values;
 
         /// <summary>Hosting started, or the host let us in.</summary>
         public static event Action Connected;
@@ -52,7 +54,23 @@ namespace Fishy
         static Net instance;
         static readonly Dictionary<int, RemoteFisher> remotes = new Dictionary<int, RemoteFisher>();
 
-        enum Msg : byte { Hello = 1, Welcome = 2, Refuse = 3, State = 4, Look = 5, Left = 6 }
+        enum Msg : byte { Hello = 1, Welcome = 2, Refuse = 3, State = 4, Look = 5, Left = 6, FishState = 7, FishGone = 8, FishHit = 9, FishBite = 10 }
+        const byte Everyone = 255;
+
+        /// <summary>One fish message. Which fields are used depends on the type.</summary>
+        struct FishMsg
+        {
+            public Msg Type;
+            public byte To, From;
+            public uint Key;
+            public byte Spec, State;
+            public Vector3 Position, HitFrom;
+            public Quaternion Rotation;
+            public float Health, Damage, Knockback, Poise;
+            public bool Telegraph, Heavy, Caught;
+            public int Value;
+            public string Name;
+        }
 
         class Peer
         {
@@ -74,7 +92,7 @@ namespace Fishy
         bool hosting;
         readonly List<Peer> peers = new List<Peer>();
         NetworkConnection server;
-        float startedAt, sendT, lookT;
+        float startedAt, sendT, lookT, fishT;
         string sentLookKey;
         string refusedBecause;
         readonly Dictionary<int, LookMsg> looks = new Dictionary<int, LookMsg>();   // host: everyone's latest look
@@ -272,6 +290,7 @@ namespace Fishy
             looks.Clear();
             foreach (var r in remotes.Values) if (r != null) Destroy(r.gameObject);
             remotes.Clear();
+            RemovePuppetFish(-1);
             hosting = false;
             refusedBecause = null;
             Mode = Role.Offline;
@@ -294,6 +313,8 @@ namespace Fishy
                 if (sendT <= 0f) { sendT = 1f / SendRate; SendMyState(); }
                 lookT -= Time.unscaledDeltaTime;
                 if (lookT <= 0f) { lookT = 0.5f; SendMyLookIfChanged(); }
+                fishT -= Time.unscaledDeltaTime;
+                if (fishT <= 0f) { fishT = 1f / 15f; SendMyFish(); }
             }
         }
 
@@ -343,6 +364,7 @@ namespace Fishy
             if (!p.Welcomed) return;
             looks.Remove(p.Id);
             RemoveRemote(p.Id, true);
+            RemovePuppetFish(p.Id);
             foreach (var o in peers)
                 if (o.Welcomed && Begin(reliable, o.Conn, Msg.Left, out var w)) { w.WriteByte((byte)p.Id); driver.EndSend(w); }
         }
@@ -383,6 +405,15 @@ namespace Fishy
                 ApplyState(s);
                 foreach (var o in peers)
                     if (o != p && o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); driver.EndSend(w); }
+            }
+            else if (type == Msg.FishState || type == Msg.FishGone || type == Msg.FishHit || type == Msg.FishBite)
+            {
+                var m = ReadFish(type, ref r);
+                if (r.HasFailedReads) return;
+                m.From = (byte)p.Id;   // never trust who a client says it is
+                // A client can only speak for its own fish.
+                if ((type == Msg.FishState || type == Msg.FishGone) && (m.Key >> 24) != (uint)p.Id) return;
+                Route(m, p);
             }
             else if (type == Msg.Look)
             {
@@ -466,6 +497,16 @@ namespace Fishy
                 {
                     int id = r.ReadByte();
                     RemoveRemote(id, true);
+                    RemovePuppetFish(id);
+                    break;
+                }
+                case Msg.FishState:
+                case Msg.FishGone:
+                case Msg.FishHit:
+                case Msg.FishBite:
+                {
+                    var m = ReadFish(type, ref r);
+                    if (!r.HasFailedReads) HandleFish(m);
                     break;
                 }
             }
@@ -477,7 +518,7 @@ namespace Fishy
         {
             get
             {
-                if (me == null) me = FindFirstObjectByType<PlayerController>();
+                if (me == null) me = FindAnyObjectByType<PlayerController>();
                 return me;
             }
         }
@@ -549,6 +590,172 @@ namespace Fishy
 
         static void ApplyState(RemoteFisher.State s) => Remote(s.Id).ApplyState(s);
         static void ApplyLook(LookMsg l) => Remote(l.Id).ApplyLook(l.Kind, l.Gear);
+
+        // ---------- shared fish ----------
+
+        static void RemovePuppetFish(int ownerId)
+        {
+            for (int i = Fish.All.Count - 1; i >= 0; i--)
+            {
+                var f = Fish.All[i];
+                if (f != null && f.Puppet && (ownerId < 0 || (f.NetKey >> 24) == (uint)ownerId)) Destroy(f.gameObject);
+            }
+        }
+
+        void SendMyFish()
+        {
+            foreach (var f in Fish.All)
+            {
+                if (f == null || !f.SharedByMe) continue;
+                Send(new FishMsg
+                {
+                    Type = Msg.FishState, To = Everyone, Key = f.NetKey, Spec = (byte)Mathf.Max(0, f.SpecIndex),
+                    State = (byte)f.Current, Position = f.transform.position, Rotation = f.transform.rotation,
+                    Health = f.Health, Telegraph = f.IsTelegraphing
+                });
+            }
+        }
+
+        public static void SendFishGone(uint key, bool caught, int value, string name)
+        {
+            if (instance == null || !Online) return;
+            instance.Send(new FishMsg { Type = Msg.FishGone, To = Everyone, Key = key, Caught = caught, Value = value, Name = name });
+        }
+
+        public static void SendFishHit(uint key, float damage, Vector3 from, float knockback, bool heavy, float poiseMult)
+        {
+            if (instance == null || !Online) return;
+            instance.Send(new FishMsg
+            {
+                Type = Msg.FishHit, To = (byte)(key >> 24), Key = key, Damage = damage, HitFrom = from,
+                Knockback = knockback, Heavy = heavy, Poise = poiseMult
+            });
+        }
+
+        public static void SendFishBite(int friendId, float damage, Vector3 from)
+        {
+            if (instance == null || !Online) return;
+            instance.Send(new FishMsg { Type = Msg.FishBite, To = (byte)friendId, Damage = damage, HitFrom = from });
+        }
+
+        /// <summary>Send from this game: a client sends everything to the host, who passes it on.</summary>
+        void Send(FishMsg m)
+        {
+            m.From = (byte)LocalId;
+            var pipe = m.Type == Msg.FishState ? unreliable : reliable;
+            if (!hosting)
+            {
+                if (Begin(pipe, server, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+                return;
+            }
+            foreach (var p in peers)
+                if (p.Welcomed && (m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+        }
+
+        /// <summary>Host: a fish message from a client. Pass it on and/or handle it here.</summary>
+        void Route(FishMsg m, Peer sender)
+        {
+            var pipe = m.Type == Msg.FishState ? unreliable : reliable;
+            foreach (var p in peers)
+            {
+                if (p == sender || !p.Welcomed) continue;
+                if ((m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+            }
+            if (m.To == Everyone || m.To == LocalId) HandleFish(m);
+        }
+
+        static void HandleFish(FishMsg m)
+        {
+            switch (m.Type)
+            {
+                case Msg.FishState:
+                {
+                    if ((m.Key >> 24) == (uint)LocalId) return;   // our own fish echoed back
+                    var f = Fish.Find(m.Key);
+                    if (f == null) f = Fish.SpawnPuppet(m.Spec, m.Key, m.Position, m.Rotation);
+                    if (f.Puppet) f.ApplyNet((Fish.State)m.State, m.Position, m.Rotation, m.Health, m.Telegraph);
+                    break;
+                }
+                case Msg.FishGone:
+                {
+                    var f = Fish.Find(m.Key);
+                    if (f != null && f.Puppet) f.NetGone(m.Caught, m.Value);
+                    break;
+                }
+                case Msg.FishHit:
+                {
+                    var f = Fish.Find(m.Key);
+                    if (f != null && !f.Puppet) f.TakeHit(m.Damage, m.HitFrom, m.Knockback, m.Heavy, m.Poise);
+                    break;
+                }
+                case Msg.FishBite:
+                {
+                    var me = instance != null ? instance.Me : null;
+                    if (me != null && me.Stats != null && me.Stats.TakeHit(m.Damage, m.HitFrom))
+                        me.Nudge((me.transform.position - m.HitFrom).normalized * 6f);
+                    break;
+                }
+            }
+        }
+
+        static void WriteFish(ref DataStreamWriter w, FishMsg m)
+        {
+            w.WriteByte(m.To);
+            w.WriteByte(m.From);
+            switch (m.Type)
+            {
+                case Msg.FishState:
+                    w.WriteUInt(m.Key); w.WriteByte(m.Spec); w.WriteByte((byte)(m.State | (m.Telegraph ? 0x80 : 0)));
+                    WriteVec(ref w, m.Position);
+                    w.WriteFloat(m.Rotation.x); w.WriteFloat(m.Rotation.y); w.WriteFloat(m.Rotation.z); w.WriteFloat(m.Rotation.w);
+                    w.WriteFloat(m.Health);
+                    break;
+                case Msg.FishGone:
+                    w.WriteUInt(m.Key); w.WriteByte((byte)(m.Caught ? 1 : 0)); w.WriteInt(m.Value); WriteStr(ref w, m.Name);
+                    break;
+                case Msg.FishHit:
+                    w.WriteUInt(m.Key); w.WriteFloat(m.Damage); WriteVec(ref w, m.HitFrom);
+                    w.WriteFloat(m.Knockback); w.WriteByte((byte)(m.Heavy ? 1 : 0)); w.WriteFloat(m.Poise);
+                    break;
+                case Msg.FishBite:
+                    w.WriteFloat(m.Damage); WriteVec(ref w, m.HitFrom);
+                    break;
+            }
+        }
+
+        static FishMsg ReadFish(Msg type, ref DataStreamReader r)
+        {
+            var m = new FishMsg { Type = type, To = r.ReadByte(), From = r.ReadByte() };
+            switch (type)
+            {
+                case Msg.FishState:
+                {
+                    m.Key = r.ReadUInt(); m.Spec = r.ReadByte();
+                    int s = r.ReadByte();
+                    m.State = (byte)(s & 0x7F); m.Telegraph = (s & 0x80) != 0;
+                    m.Position = ReadVec(ref r);
+                    var q = new Quaternion(r.ReadFloat(), r.ReadFloat(), r.ReadFloat(), r.ReadFloat());
+                    m.Rotation = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.5f ? q : Quaternion.identity;
+                    m.Health = r.ReadFloat();
+                    if (m.State > (byte)Fish.State.Dead) m.State = (byte)Fish.State.Land;
+                    break;
+                }
+                case Msg.FishGone:
+                    m.Key = r.ReadUInt(); m.Caught = r.ReadByte() == 1; m.Value = Mathf.Clamp(r.ReadInt(), 0, 10000); m.Name = ReadStr(ref r);
+                    break;
+                case Msg.FishHit:
+                    m.Key = r.ReadUInt(); m.Damage = Mathf.Clamp(r.ReadFloat(), 0f, 500f); m.HitFrom = ReadVec(ref r);
+                    m.Knockback = Mathf.Clamp(r.ReadFloat(), 0f, 50f); m.Heavy = r.ReadByte() == 1; m.Poise = Mathf.Clamp(r.ReadFloat(), 0f, 5f);
+                    break;
+                case Msg.FishBite:
+                    m.Damage = Mathf.Clamp(r.ReadFloat(), 0f, 500f); m.HitFrom = ReadVec(ref r);
+                    break;
+            }
+            return m;
+        }
+
+        static void WriteVec(ref DataStreamWriter w, Vector3 v) { w.WriteFloat(v.x); w.WriteFloat(v.y); w.WriteFloat(v.z); }
+        static Vector3 ReadVec(ref DataStreamReader r) => new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat());
 
         // ---------- messages ----------
 
