@@ -70,8 +70,41 @@ namespace Fishy
             return f;
         }
 
+        Transform spineBone, tailBone;
+        Quaternion spineRest, tailRest;
+        Vector3 spineAxis, tailAxis;
+
+        /// <summary>The modelled fish from Resources/Fish (made in Blender), or false if it isn't in the project.</summary>
+        bool BuildModel()
+        {
+            var prefab = Resources.Load<GameObject>("Fish/Fish_" + Spec.Name.Replace(" ", ""));
+            if (prefab == null) return false;
+            visual = Toon.Empty("Visual", transform, Vector3.zero);
+            var model = Instantiate(prefab, visual, false);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            FisherModel.ApplyToon(model);
+            // The body colour gets its own material so the fish can flash when hit.
+            bodyMat = Toon.NewMat(Spec.Body);
+            var shared = Toon.Mat(Spec.Body);
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) if (mats[i] == shared) mats[i] = bodyMat;
+                r.sharedMaterials = mats;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+            }
+            spineBone = FisherModel.Find(model.transform, "Spine");
+            tailBone = FisherModel.Find(model.transform, "Tail");
+            if (spineBone != null) { spineRest = spineBone.localRotation; spineAxis = spineBone.InverseTransformDirection(transform.up); }
+            if (tailBone != null) { tailRest = tailBone.localRotation; tailAxis = tailBone.InverseTransformDirection(transform.up); }
+            return true;
+        }
+
         void Build()
         {
+            if (BuildModel()) return;
             float L = Spec.Length;
             visual = Toon.Empty("Visual", transform, Vector3.zero);
             var body = Toon.Part(PrimitiveType.Sphere, visual, Vector3.zero, new Vector3(0.42f, 0.55f, 1f) * L, Spec.Body);
@@ -132,6 +165,9 @@ namespace Fishy
             float dt = Time.deltaTime;
             tailT += dt * (Current == State.Hooked || Current == State.Flee ? 22f : 9f);
             if (tail != null) tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(tailT) * 25f, 0f);
+            // Modelled fish: the back half sways and the tail fin follows a beat later.
+            if (spineBone != null) spineBone.localRotation = spineRest * Quaternion.AngleAxis(Mathf.Sin(tailT) * 14f, spineAxis);
+            if (tailBone != null) tailBone.localRotation = tailRest * Quaternion.AngleAxis(Mathf.Sin(tailT - 0.9f) * 28f, tailAxis);
 
             switch (Current)
             {

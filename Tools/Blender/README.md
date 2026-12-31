@@ -16,3 +16,14 @@ python verify_fbx.py -- ../../Assets/Fishy/Resources/Fishers/Fisher_Harpooner.fb
 
 Kinds: Harpooner, Gutter, Anchor. If the FBX files are removed, the game falls back to the
 fishers built from shapes in `FisherBuilder.cs`.
+
+## Fish
+
+`fish_rig.py` builds the three regular fish (Pebble Perch, Grumpy Grouper, Bruiser Bass): a smooth body
+swept along its length, fins, a two-joint tail (bones Body, Spine, Tail) and a cartoon face. The game
+wags the Spine and Tail bones in code. Boss fish will be made separately.
+
+```bash
+python fish_rig.py -- export ../../Assets/Fishy/Resources/Fish
+python fish_rig.py -- preview preview_frames
+```
