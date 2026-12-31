@@ -74,12 +74,12 @@ namespace Fishy
         };
 
         /// <summary>
-        /// The first boss: an ancient armoured pike, four metres of it, that lives at the bottom of the lake.
+        /// The first boss: a monstrous ancient pike, six and a half metres of it, that lives at the bottom of the lake.
         /// Only the Drowned Crown Lure brings it up. Fights in three phases (see BossBrain).
         /// </summary>
         public static readonly FishSpec DrownedKing = new FishSpec
         {
-            Name = "Mawgrim", Title = "the Drowned King", Length = 4.2f, Boss = true,
+            Name = "Mawgrim", Title = "the Drowned King", Length = 6.5f, Boss = true,
             Body = Toon.Hex("3A4436"), Belly = Toon.Hex("8C8A6E"), Fin = Toon.Hex("2A3128"),
             Speed = 2.6f, Depth = 2.4f, MaxStamina = 240f, Pull = 0.8f, PullChangeRate = 1.1f,
             Health = 900f, Poise = 150f, Aggressive = true, Damage = 34f, LungeSpeed = 14f, TelegraphTime = 0.8f,

@@ -56,11 +56,11 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 1. **Feel pass** (after first play-test): tune numbers in `FishSpec`, `WeaponStats`, `FishingRod` and `PlayerStats`.
 2. **More to unlock:** first weapons (with low-poly models) and baits done; next, weapon specials (e.g. the mackerel slowing fish), consumable bait, more hats and outfits.
 3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words, music with a fight layer); a mix pass after the play-test.
-4. **First boss fish:** done as a first pass. **Mawgrim, the Drowned King**, a 4 m armoured pike, is woken by the Drowned Crown Lure (450 coins at the Bait Shack). A long fight on the line, then a three-phase fight on land:
+4. **First boss fish:** done as a first pass. **Mawgrim, the Drowned King**, a 6.5 m monster pike, is woken by the Drowned Crown Lure (450 coins at the Bait Shack). A long fight on the line, then a three-phase fight on land:
    - Phase 1: stalks you, does a telegraphed lunging bite, and a spinning tail sweep if you get behind it.
    - Phase 2 (below 60%): adds a leaping slam. A red ring marks where it lands; roll out of it.
    - Phase 3 (below 25%): enraged, faster, and the bite becomes a three-bite combo.
-   After each big attack it pants: that's your opening. Heavy hits break its poise. Beating it the first time pays 600 coins and the Crown of the Shore hat, and is the game's current goal (shown on the title screen). Its model is low-poly for now; the hyper-detailed version comes later.
+   After each big attack it pants: that's your opening. Heavy hits break its poise. Beating it the first time pays 600 coins and the Crown of the Shore hat, and is the game's current goal (shown on the title screen). Unlike everything else, it is not low-poly: a detailed Dark Souls style model (Tools/Blender/boss_mawgrim.py) with painted textures, lit realistically. It has three burning eyes a side, a jaw of jagged fangs and tusks that opens and snaps shut, a crown of bone spikes, bone armour down its spine, a rotting wound with its ribs showing, and the rusted swords, harpoons and anchor of fishers who lost to it still stuck in its back.
 5. **Boats:** fight from a boat and in open water.
 6. **Online co-op:** first slice built (Unity Relay join codes over Unity Transport, version check, friends' fishers shown and animated). Shared fish done (owned by whoever hooked it, everyone fights it, everyone gets the coins). Friends' bobbers and lines show; a downed friend can be revived by feeding them a snack (hold the snack button next to them for 1.5 s), otherwise they respawn after 20 s and drop their coins as in solo.
 7. **More islands.**

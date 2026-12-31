@@ -56,6 +56,19 @@ namespace Fishy
             return c;
         }
 
+        static Shader realLit;
+        /// <summary>The real URP Lit shader (textures, normal maps, emission): used for the realistic bosses.</summary>
+        public static Shader RealLit
+        {
+            get
+            {
+                if (realLit == null) realLit = Shader.Find("Universal Render Pipeline/Lit");
+                if (realLit == null) realLit = Shader.Find("Standard");
+                if (realLit == null) realLit = LitShader;
+                return realLit;
+            }
+        }
+
         static Shader LitShader
         {
             get

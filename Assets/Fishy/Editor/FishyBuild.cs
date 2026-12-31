@@ -24,6 +24,7 @@ namespace Fishy.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             string scene = EnsureScene();
+            EnsureBossTemplates();
             string version = DateTime.Now.ToString("yyyy.MM.dd.HHmm");
             PlayerSettings.bundleVersion = version;
             PlayerSettings.productName = "Fishy";
@@ -72,6 +73,30 @@ namespace Fishy.EditorTools
         }
 
         /// <summary>The game builds itself in code, so the build only needs one empty scene.</summary>
+        /// <summary>
+        /// Saves a URP Lit material with normal maps and emission turned on next to each boss's textures, so a build
+        /// keeps those shader features (materials made only in code would lose them).
+        /// </summary>
+        static void EnsureBossTemplates()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) return;
+            // Each boss has a folder of textures under Resources/Fish, named after it.
+            foreach (string dir in AssetDatabase.GetSubFolders("Assets/Fishy/Resources/Fish"))
+            {
+                string name = Path.GetFileName(dir);
+                string path = dir + "/" + name + "_Template.mat";
+                if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) continue;
+                var m = new Material(shader);
+                m.EnableKeyword("_NORMALMAP");
+                m.EnableKeyword("_EMISSION");
+                m.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/" + name + "_Body_Normal.png"));
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                AssetDatabase.CreateAsset(m, path);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         static string EnsureScene()
         {
             if (!File.Exists(ScenePath))

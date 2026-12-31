@@ -218,6 +218,7 @@ def _o_env(k):
 if MODE == "export":
     import os
     for name in FISH:
+        if FISH[name].get("boss"): continue   # bosses are detailed models with their own scripts (boss_mawgrim.py)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         ao, mo = build(name)
         for o in bpy.data.objects: o.select_set(True)

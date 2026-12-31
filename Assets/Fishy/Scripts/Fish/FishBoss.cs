@@ -14,6 +14,10 @@ namespace Fishy
     /// </summary>
     public partial class Fish
     {
+        Transform jawBone;
+        Quaternion jawRest;
+        Vector3 jawAxis;
+
         enum BossMove { Roar, Stalk, BiteWind, Bite, SweepWind, Sweep, LeapWind, Leap, Recover, Stagger }
 
         BossMove bossMove;
@@ -47,8 +51,31 @@ namespace Fishy
             GameInput.Rumble(0.8f, 0.4f, 0.6f);
         }
 
+        float jawOpen;
+
+        /// <summary>Opens the jaw: wide while winding up a bite or roaring, snapping shut on the bite, panting after.</summary>
+        void BossJaw(float dt)
+        {
+            if (jawBone == null) return;
+            float target = 0.08f;
+            float speed = 6f;
+            switch (bossMove)
+            {
+                case BossMove.Roar: target = 1f; speed = 10f; break;
+                case BossMove.BiteWind: target = 1f; speed = 4f; break;
+                case BossMove.Bite: target = 0f; speed = 30f; break;
+                case BossMove.Recover: target = 0.35f + 0.2f * Mathf.Sin(Time.time * 7f); break;
+                case BossMove.LeapWind: target = 0.6f; break;
+                case BossMove.Leap: target = 0.9f; break;
+                case BossMove.Stagger: target = 0.5f; break;
+            }
+            jawOpen = Mathf.MoveTowards(jawOpen, target, speed * dt);
+            jawBone.localRotation = jawRest * Quaternion.AngleAxis(jawOpen * 34f, jawAxis);
+        }
+
         void BossUpdate(float dt)
         {
+            BossJaw(dt);
             visual.localRotation = Quaternion.Slerp(visual.localRotation, Quaternion.identity, 10f * dt);
             // It won't go back in the water: if it's knocked in, it drags itself back onto the shore.
             if (World.IsInWater(transform.position) && bossMove != BossMove.Leap)
@@ -77,18 +104,18 @@ namespace Fishy
                 case BossMove.Stalk:
                     if (target == null) break;
                     FacePlayer(target, dt, 3.5f * k);
-                    if (dist > 4f) Walk(transform.forward * 3.3f * k);
+                    if (dist > Spec.Length * 0.6f) Walk(transform.forward * 3.3f * k);
                     if (bossT > 0f) break;
                     float behind = Vector3.Angle(transform.forward, flatTo);
-                    if (dist < 4.8f && behind > 95f) Next(BossMove.SweepWind, 0.6f);
-                    else if (bossPhase >= 2 && dist > 5.5f && dist < 16f && Random.value < 0.65f)
+                    if (dist < Spec.Length * 0.85f && behind > 95f) Next(BossMove.SweepWind, 0.6f);
+                    else if (bossPhase >= 2 && dist > Spec.Length * 0.8f && dist < 18f && Random.value < 0.65f)
                     {
                         leapTo = target.position;
                         leapTo.y = 0f;
                         ShowRing(leapTo);
                         Next(BossMove.LeapWind, 0.95f);
                     }
-                    else if (dist < 10f) { biteCombo = bossPhase == 3 ? 3 : 1; Next(BossMove.BiteWind, Spec.TelegraphTime); }
+                    else if (dist < Spec.Length * 1.6f) { biteCombo = bossPhase == 3 ? 3 : 1; Next(BossMove.BiteWind, Spec.TelegraphTime); }
                     break;
 
                 case BossMove.BiteWind:
@@ -114,7 +141,7 @@ namespace Fishy
                     if (!bossHitDone)
                     {
                         Vector3 mouth = transform.position + transform.forward * Spec.Length * 0.45f;
-                        if (HitOne(mouth, 1.3f, Spec.Damage)) bossHitDone = true;
+                        if (HitOne(mouth, 1.8f, Spec.Damage)) bossHitDone = true;
                     }
                     if (bossT <= 0f)
                     {
@@ -136,7 +163,7 @@ namespace Fishy
 
                 case BossMove.Sweep:
                     rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, 760f * dt * k, 0f));
-                    HitAll(transform.position, 4.6f, Spec.Damage * 0.75f, false);
+                    HitAll(transform.position, Spec.Length * 0.85f, Spec.Damage * 0.75f, false);
                     if (bossT <= 0f) Next(BossMove.Recover, 1.1f);
                     break;
 
@@ -166,7 +193,7 @@ namespace Fishy
                         // The slam: everyone in the ring gets hit.
                         ClearRing();
                         bossHitList.Clear();
-                        HitAll(transform.position, 6f, Spec.Damage * 0.9f, true);
+                        HitAll(transform.position, 6.5f, Spec.Damage * 0.9f, true);
                         Juice.Shake(0.9f);
                         Juice.Dust(transform.position, 22, 1.2f);
                         Splash.Spawn(transform.position, 3.5f, Toon.Sand);
@@ -268,14 +295,14 @@ namespace Fishy
         void ShowRing(Vector3 at)
         {
             ClearRing();
-            leapRing = Toon.Part(PrimitiveType.Cylinder, null, at + Vector3.up * 0.03f, new Vector3(12f, 0.01f, 12f), Toon.Hex("8E1F1F"), default, false, "Slam Warning");
+            leapRing = Toon.Part(PrimitiveType.Cylinder, null, at + Vector3.up * 0.03f, new Vector3(13f, 0.01f, 13f), Toon.Hex("8E1F1F"), default, false, "Slam Warning");
         }
 
         void PulseRing()
         {
             if (leapRing == null) return;
             float p = 1f + Mathf.Sin(Time.time * 14f) * 0.04f;
-            leapRing.transform.localScale = new Vector3(12f * p, 0.01f, 12f * p);
+            leapRing.transform.localScale = new Vector3(13f * p, 0.01f, 13f * p);
         }
 
         void ClearRing()

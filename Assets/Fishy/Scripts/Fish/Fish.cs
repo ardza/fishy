@@ -84,6 +84,14 @@ namespace Fishy
             model.name = "Model";
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
+            if (Spec.Boss)
+            {
+                // Bosses are the one realistic thing in the world: lit, textured materials instead of toon.
+                bodyMat = BossLook.Apply(model, Spec.Name);
+                foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) r.updateWhenOffscreen = true;
+                FindBones(model.transform);
+                return true;
+            }
             FisherModel.ApplyToon(model);
             // The body colour gets its own material so the fish can flash when hit.
             bodyMat = Toon.NewMat(Spec.Body);
@@ -95,11 +103,18 @@ namespace Fishy
                 r.sharedMaterials = mats;
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
             }
-            spineBone = FisherModel.Find(model.transform, "Spine");
-            tailBone = FisherModel.Find(model.transform, "Tail");
+            FindBones(model.transform);
+            return true;
+        }
+
+        void FindBones(Transform model)
+        {
+            spineBone = FisherModel.Find(model, "Spine");
+            tailBone = FisherModel.Find(model, "Tail");
             if (spineBone != null) { spineRest = spineBone.localRotation; spineAxis = spineBone.InverseTransformDirection(transform.up); }
             if (tailBone != null) { tailRest = tailBone.localRotation; tailAxis = tailBone.InverseTransformDirection(transform.up); }
-            return true;
+            jawBone = FisherModel.Find(model, "Jaw");
+            if (jawBone != null) { jawRest = jawBone.localRotation; jawAxis = jawBone.InverseTransformDirection(transform.right); }
         }
 
         void Build()
@@ -775,6 +790,15 @@ namespace Fishy
         void UpdateColor()
         {
             if (bodyMat == null) return;
+            if (Spec.Boss)
+            {
+                // Textured: flash and telegraph with a glow instead of recolouring.
+                Color glow = Color.black;
+                if (Time.time < flashUntil) glow = new Color(0.7f, 0.7f, 0.7f);
+                else if (IsTelegraphing) glow = new Color(0.6f, 0.05f, 0.02f) * (0.5f + 0.5f * Mathf.Sin(Time.time * 30f));
+                BossLook.Glow(bodyMat, glow);
+                return;
+            }
             Color c = Spec.Body;
             if (Time.time < flashUntil) c = Color.white;
             else if (IsTelegraphing) c = Color.Lerp(Spec.Body, Toon.Red, 0.5f + 0.5f * Mathf.Sin(Time.time * 30f));

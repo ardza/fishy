@@ -17,5 +17,15 @@ namespace Fishy.EditorTools
             importer.importLights = false;
             importer.importAnimation = true;
         }
+
+        /// <summary>Boss textures: "_Normal" files are normal maps, everything else is colour.</summary>
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.Contains("Fishy/Resources/")) return;
+            var importer = (TextureImporter)assetImporter;
+            if (assetPath.EndsWith("_Normal.png")) importer.textureType = TextureImporterType.NormalMap;
+            importer.maxTextureSize = 2048;
+            importer.mipmapEnabled = true;
+        }
     }
 }
