@@ -40,7 +40,7 @@ namespace Fishy
         public static Vector3 ClampToSea(Vector3 p)
         {
             p.x = Mathf.Clamp(p.x, SeaMinX, SeaMaxX);
-            p.z = Mathf.Clamp(p.z, ShoreZ + 1.5f, SeaMaxZ);
+            p.z = Mathf.Clamp(p.z, 3.5f, SeaMaxZ); // clear of the beach slope
             return p;
         }
     }

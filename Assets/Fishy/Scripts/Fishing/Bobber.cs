@@ -86,6 +86,7 @@ namespace Fishy
             {
                 following = true;
                 rb.isKinematic = true;
+                rb.interpolation = RigidbodyInterpolation.None;
             }
             Vector3 target = new Vector3(fishPosition.x, World.WaterSurfaceY - 0.1f + Mathf.Sin(Time.time * 14f) * 0.05f, fishPosition.z);
             transform.position = Vector3.Lerp(transform.position, target, 1f - Mathf.Exp(-10f * dt));

@@ -39,7 +39,7 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
-            bool active = pc.Mode == PlayerMode.Fight && !stats.IsDead && !pc.IsDodging && !pc.IsEating;
+            bool active = pc.Mode == PlayerMode.Fight && !stats.IsDead && !pc.IsDodging && !pc.IsEating && !Shop.IsOpen;
             stats.Blocking = active && phase == Phase.None && GameInput.SecondaryHeld;
 
             if (!active && phase == Phase.Charging) phase = Phase.None;
@@ -48,6 +48,8 @@ namespace Fishy
             {
                 case Phase.None:
                     if (!active || stats.Blocking) break;
+                    // The click that recaptures the mouse shouldn't swing.
+                    if (Cursor.lockState != CursorLockMode.Locked && GameInput.Current == GameInput.Device.KeyboardMouse) break;
                     if (queued) { queued = false; StartSwing(false); }
                     else if (GameInput.HeavyButtonDown) StartSwing(true);
                     else if (GameInput.PrimaryDown) { phase = Phase.Charging; holdT = 0f; }
@@ -133,7 +135,7 @@ namespace Fishy
                 var f = c.GetComponentInParent<Fish>();
                 if (f == null || !f.CanBeHit || hitThisSwing.Contains(f)) continue;
                 hitThisSwing.Add(f);
-                float dmg = heavy ? w.HeavyDamage : w.LightDamage;
+                float dmg = (heavy ? w.HeavyDamage : w.LightDamage) * Progression.DamageMultiplier(pc.Kind);
                 f.TakeHit(dmg, transform.position, w.Knockback * (heavy ? 1.6f : 1f), heavy);
                 any = true;
             }
@@ -149,7 +151,7 @@ namespace Fishy
             if (Time.timeScale < 1f) yield break;
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(seconds);
-            Time.timeScale = 1f;
+            if (!Shop.IsOpen) Time.timeScale = 1f;
         }
 
         void OnDisable()

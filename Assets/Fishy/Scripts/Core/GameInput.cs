@@ -78,6 +78,43 @@ namespace Fishy
         public static bool HelpDown => KeyDown(KeyCode.H) || PadDown(PadButton.Select);
         public static bool EscapeDown => KeyDown(KeyCode.Escape);
 
+        // ---------- menus (the Bait Shack) ----------
+
+        /// <summary>Open/close the shop when standing at it: E / Options (PS) / Menu (Xbox).</summary>
+        public static bool InteractDown => KeyDown(KeyCode.E) || PadDown(PadButton.Start);
+        public static bool MenuConfirmDown => KeyDown(KeyCode.Return) || KeyDown(KeyCode.Space) || PadDown(PadButton.South);
+        public static bool MenuBackDown => KeyDown(KeyCode.Escape) || PadDown(PadButton.East);
+
+        static float navRepeatAt;
+        static Vector2Int lastNav;
+
+        /// <summary>Up/down/left/right for menus, with key-repeat. y = +1 means up.</summary>
+        public static Vector2Int MenuNav
+        {
+            get
+            {
+                Vector2Int pressed = Vector2Int.zero, held = Vector2Int.zero;
+                if (KeyDown(KeyCode.W) || KeyDown(KeyCode.UpArrow) || PadDown(PadButton.DpadUp)) pressed.y = 1;
+                if (KeyDown(KeyCode.S) || KeyDown(KeyCode.DownArrow) || PadDown(PadButton.DpadDown)) pressed.y = -1;
+                if (KeyDown(KeyCode.A) || KeyDown(KeyCode.LeftArrow) || PadDown(PadButton.DpadLeft) || PadDown(PadButton.LeftShoulder)) pressed.x = -1;
+                if (KeyDown(KeyCode.D) || KeyDown(KeyCode.RightArrow) || PadDown(PadButton.DpadRight) || PadDown(PadButton.RightShoulder)) pressed.x = 1;
+                if (pressed != Vector2Int.zero)
+                {
+                    lastNav = pressed;
+                    navRepeatAt = Time.unscaledTime + 0.4f;
+                    return pressed;
+                }
+                // Stick or held direction repeats.
+                Vector2 m = Move;
+                if (Mathf.Abs(m.y) > 0.6f) held.y = m.y > 0 ? 1 : -1;
+                else if (Mathf.Abs(m.x) > 0.6f) held.x = m.x > 0 ? 1 : -1;
+                if (held == Vector2Int.zero) { lastNav = Vector2Int.zero; return held; }
+                if (held != lastNav) { lastNav = held; navRepeatAt = Time.unscaledTime + 0.4f; return held; }
+                if (Time.unscaledTime >= navRepeatAt) { navRepeatAt = Time.unscaledTime + 0.12f; return held; }
+                return Vector2Int.zero;
+            }
+        }
+
         /// <summary>1, 2 or 3 pressed this frame picks a fisher; -1 if none.</summary>
         public static int FisherPick
         {
@@ -173,6 +210,10 @@ namespace Fishy
                         case "snack": return "Square";
                         case "steer": return "left stick";
                         case "help": return "Create";
+                        case "shop": return "Options";
+                        case "confirm": return "Cross";
+                        case "back": return "Circle";
+                        case "tabs": return "L1 / R1";
                     }
                     break;
                 case Device.Xbox:
@@ -187,6 +228,10 @@ namespace Fishy
                         case "snack": return "X";
                         case "steer": return "left stick";
                         case "help": return "View";
+                        case "shop": return "Menu";
+                        case "confirm": return "A";
+                        case "back": return "B";
+                        case "tabs": return "LB / RB";
                     }
                     break;
             }
@@ -202,11 +247,15 @@ namespace Fishy
                 case "snack": return "F";
                 case "steer": return "A / D";
                 case "help": return "H";
+                case "shop": return "E";
+                case "confirm": return "Enter";
+                case "back": return "Esc";
+                case "tabs": return "A / D";
             }
             return action;
         }
 
-        enum PadButton { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, Select }
+        enum PadButton { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, Select, Start, DpadUp, DpadDown, DpadLeft, DpadRight }
 
         static bool KeyDown(KeyCode key)
         {
@@ -223,6 +272,16 @@ namespace Fishy
                 case KeyCode.Alpha1: return k.digit1Key.wasPressedThisFrame;
                 case KeyCode.Alpha2: return k.digit2Key.wasPressedThisFrame;
                 case KeyCode.Alpha3: return k.digit3Key.wasPressedThisFrame;
+                case KeyCode.E: return k.eKey.wasPressedThisFrame;
+                case KeyCode.Return: return k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame;
+                case KeyCode.W: return k.wKey.wasPressedThisFrame;
+                case KeyCode.A: return k.aKey.wasPressedThisFrame;
+                case KeyCode.S: return k.sKey.wasPressedThisFrame;
+                case KeyCode.D: return k.dKey.wasPressedThisFrame;
+                case KeyCode.UpArrow: return k.upArrowKey.wasPressedThisFrame;
+                case KeyCode.DownArrow: return k.downArrowKey.wasPressedThisFrame;
+                case KeyCode.LeftArrow: return k.leftArrowKey.wasPressedThisFrame;
+                case KeyCode.RightArrow: return k.rightArrowKey.wasPressedThisFrame;
                 default: return false;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
@@ -284,6 +343,11 @@ namespace Fishy
                 case PadButton.LeftTrigger: return g.leftTrigger;
                 case PadButton.RightTrigger: return g.rightTrigger;
                 case PadButton.Select: return g.selectButton;
+                case PadButton.Start: return g.startButton;
+                case PadButton.DpadUp: return g.dpad.up;
+                case PadButton.DpadDown: return g.dpad.down;
+                case PadButton.DpadLeft: return g.dpad.left;
+                case PadButton.DpadRight: return g.dpad.right;
             }
             return null;
         }

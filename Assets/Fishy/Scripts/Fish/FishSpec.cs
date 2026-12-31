@@ -51,14 +51,17 @@ namespace Fishy
 
         public static readonly FishSpec[] All = { PebblePerch, GrumpyGrouper, BruiserBass };
 
+        /// <summary>Better hooks attract bigger fish.</summary>
+        static float Weight(FishSpec s) => s.SpawnWeight * (s == BruiserBass ? 1f + 0.35f * Progression.HookTier : 1f);
+
         public static FishSpec RandomWeighted()
         {
             float total = 0f;
-            foreach (var s in All) total += s.SpawnWeight;
+            foreach (var s in All) total += Weight(s);
             float r = Random.value * total;
             foreach (var s in All)
             {
-                r -= s.SpawnWeight;
+                r -= Weight(s);
                 if (r <= 0f) return s;
             }
             return All[0];

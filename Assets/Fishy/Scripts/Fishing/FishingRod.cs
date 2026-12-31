@@ -41,6 +41,7 @@ namespace Fishy
         public Fish Hooked { get; private set; }
         public Fish ClaimedBy { get; private set; }
         public PlayerController Player { get; private set; }
+        public int LastYankFrame { get; private set; } = -1;
 
         public bool IsIdle => Current == State.Idle;
         public bool LocksMovement => Current == State.Bite || Current == State.Reeling || Current == State.ReadyToYank;
@@ -79,9 +80,11 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
+            if (Shop.IsOpen) return;
             if (Player.Mode != PlayerMode.Rod || stats.IsDead)
             {
-                if (Current != State.Idle && Current != State.Recover) Cancel(stats.IsDead ? null : "Put the rod away.");
+                if (Current == State.Recover) Current = State.Idle;
+                else if (Current != State.Idle) Cancel(stats.IsDead ? null : "Put the rod away.");
                 SetCamera(false, null);
                 return;
             }
@@ -110,7 +113,7 @@ namespace Fishy
                     break;
 
                 case State.Waiting:
-                    if (GameInput.PrimaryDown)
+                    if (GameInput.PrimaryDown && (Cursor.lockState == CursorLockMode.Locked || GameInput.Current != GameInput.Device.KeyboardMouse))
                     {
                         if (ClaimedBy != null && ClaimedBy.Current == Fish.State.Nibble)
                         {
@@ -125,8 +128,8 @@ namespace Fishy
 
                 case State.Bite:
                     BiteTimer += dt;
-                    if (GameInput.PrimaryDown) HookFish(BiteTimer <= PerfectWindow);
-                    else if (BiteTimer > BiteWindow)
+                    if (GameInput.PrimaryDown) HookFish(BiteTimer <= PerfectWindow + Progression.PerfectWindowBonus);
+                    else if (BiteTimer > BiteWindow + Progression.BiteWindowBonus)
                     {
                         var f = ClaimedBy;
                         ClaimedBy = null;
@@ -167,7 +170,7 @@ namespace Fishy
             Vector3 aim = Player.Cam != null ? Player.Cam.AimDirection : transform.forward;
             aim.y = Mathf.Max(aim.y, 0f);
             aim.Normalize();
-            float speed = Mathf.Lerp(MinCastSpeed, MaxCastSpeed, Charge);
+            float speed = Mathf.Lerp(MinCastSpeed, MaxCastSpeed, Charge) * Mathf.Sqrt(Progression.CastMultiplier);
             Vector3 vel = aim * speed + Vector3.up * Mathf.Lerp(3f, 6f, Charge);
             bobber = Bobber.Create(tip, vel);
             Physics.IgnoreCollision(bobber.Col, GetComponent<CharacterController>(), true);
@@ -207,6 +210,7 @@ namespace Fishy
             ClaimedBy = null;
             if (Hooked == null) { Cancel(null); return; }
             Hooked.Hook();
+            Hooked.Stamina *= Progression.FishStartStamina;
             GameInput.Rumble(0.6f, 0.6f, 0.2f);
             if (perfect)
             {
@@ -245,12 +249,12 @@ namespace Fishy
             bool wrongWay = PullDir != 0 && Mathf.Abs(steer) > 0.3f && Mathf.Sign(steer) == PullDir;
 
             float strength = Hooked.Spec.Pull * (PullDir != 0 ? 1f : 0.3f) * (0.4f + 0.6f * FishStamina01);
-            float dT = strength * 0.6f;
+            float dT = strength * 0.6f / Progression.LineStrength;
             if (reeling)
             {
-                dT += 0.42f;
-                stats.Drain(ReelStaminaPerSecond);
-                lineLength -= ReelSpeed * dt * (Countering ? 1.25f : 1f);
+                dT += 0.42f / Progression.LineStrength;
+                stats.Drain(ReelStaminaPerSecond * Progression.ReelStaminaMultiplier);
+                lineLength -= ReelSpeed * Progression.ReelSpeedMultiplier * dt * (Countering ? 1.25f : 1f);
             }
             else
             {
@@ -258,7 +262,7 @@ namespace Fishy
                 lineLength += strength * 2.2f * dt; // it swims away while you rest
             }
             if (Countering) dT -= 0.6f;
-            if (wrongWay) dT += 0.4f;
+            if (wrongWay) dT += 0.4f / Progression.LineStrength;
             Tension = Mathf.Clamp(Tension + dT * dt, 0f, 1.05f);
             // The controller hums harder as the line tightens.
             GameInput.Rumble(Tension * 0.3f, Tension * Tension * 0.35f, 0.1f);
@@ -338,12 +342,15 @@ namespace Fishy
             Vector3 fwd = transform.forward;
             fwd.y = 0f;
             fwd.Normalize();
-            Vector3 land = transform.position + fwd * 2.2f + Vector3.Cross(Vector3.up, fwd) * Random.Range(-1f, 1f);
-            land.z = Mathf.Min(land.z, World.ShoreZ - 1.8f);
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 land = transform.position + right * (Random.value < 0.5f ? -2.2f : 2.2f) - fwd * 0.5f;
+            land.z = Mathf.Min(land.z, World.ShoreZ - 3f);
             land.y = 0.4f;
 
             var f = Hooked;
             Hooked = null;
+            Physics.IgnoreCollision(f.GetComponent<Collider>(), GetComponent<CharacterController>(), true);
+            LastYankFrame = Time.frameCount;
             f.Yank(land);
             GameInput.Rumble(0.8f, 0.4f, 0.25f);
             DestroyBobber();
@@ -438,7 +445,7 @@ namespace Fishy
                     break;
             }
             rig.RightArm.localRotation = Quaternion.Euler(armX, 0f, 8f);
-            rig.Rod.transform.localRotation = Quaternion.Euler(-50f + rodBend, 0f, 0f);
+            rig.Rod.transform.localRotation = Quaternion.Euler(80f + rodBend * 0.5f, 0f, 0f);
         }
     }
 }

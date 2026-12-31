@@ -56,15 +56,29 @@ namespace Fishy
             if (Rig == null) Rebuild(Kind);
         }
 
+        void OnEnable() => Progression.Changed += RefreshLook;
+        void OnDisable() => Progression.Changed -= RefreshLook;
+
+        /// <summary>New hat, outfit or rod: rebuild the fisher if the look changed.</summary>
+        void RefreshLook()
+        {
+            if (Rig == null) return;
+            string look = Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit) + Progression.EquippedId(GearSlot.Rod);
+            if (look != builtLook) Rebuild(Kind);
+        }
+
+        string builtLook;
+
         public void Rebuild(FisherKind kind)
         {
             if (Rig != null) Destroy(Rig.gameObject);
             Kind = kind;
             Rig = FisherBuilder.Build(transform, kind);
+            builtLook = Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit) + Progression.EquippedId(GearSlot.Rod);
             pupilBase = new Vector3[Rig.Pupils.Length];
             for (int i = 0; i < Rig.Pupils.Length; i++) pupilBase[i] = Rig.Pupils[i].localPosition;
             if (Combat != null) Combat.SetWeapon(kind);
-            GameInput.SetLightBar(FisherBuilder.CoatColor(kind));
+            GameInput.SetLightBar(Progression.CoatFor(kind));
             ApplyMode();
         }
 
@@ -87,7 +101,7 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
-            if (Rig == null) return;
+            if (Rig == null || Shop.IsOpen) return;
 
             if (Stats.IsDead)
             {
@@ -123,7 +137,8 @@ namespace Fishy
             Vector3 wish = fwd * mv.y + right * mv.x;
 
             // Dodge roll: Space in fight mode, or with the rod put away and idle.
-            bool canDodge = !IsDodging && !CombatBusy && !IsEating && (Mode == PlayerMode.Fight || RodIdle);
+            bool canDodge = !IsDodging && !CombatBusy && !IsEating && (Mode == PlayerMode.Fight || RodIdle)
+                            && (Rod == null || Rod.LastYankFrame != Time.frameCount);
             if (canDodge && GameInput.DodgeOrYankDown)
             {
                 if (Stats.TrySpend(DodgeCost))

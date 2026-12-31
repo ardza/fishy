@@ -20,6 +20,7 @@ namespace Fishy
         void Awake()
         {
             GameState.Reset();
+            Progression.Load();
             BuildWorld();
             var player = BuildPlayer(new Vector3(0f, 0.1f, -3f));
             var cam = SetUpCamera(player);
@@ -28,7 +29,15 @@ namespace Fishy
             new GameObject("Fish Spawner").AddComponent<FishSpawner>();
             var hud = new GameObject("HUD").AddComponent<HUD>();
             hud.Player = player;
+
+            var shop = new GameObject("Bait Shack Shop").AddComponent<Shop>();
+            shop.Player = player;
+            shop.Counter = ShackPosition + new Vector3(0f, 0f, 2.2f);
+
+            LostCoins.SpawnIfAny();
         }
+
+        static readonly Vector3 ShackPosition = new Vector3(-3f, 0f, -12f);
 
         void OnDisable() => GameInput.StopRumble();
 
@@ -43,7 +52,7 @@ namespace Fishy
             // Wet sand strip
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.49f, World.ShoreZ - 0.8f), new Vector3(90f, 1f, 1.6f), Toon.Hex("F2CF7E"), default, false, "Wet Sand");
             // Sloped beach into the water so yanked fish skid onto the sand
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("E8C46F"), new Vector3(-22f, 0f, 0f), true, "Beach Slope");
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("E8C46F"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
             // Sea floor and water surface
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.SeabedY - 0.5f, 30f), new Vector3(90f, 1f, 60f), Toon.DeepSea, default, true, "Seabed");
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.WaterSurfaceY - 0.05f, 31f), new Vector3(140f, 0.1f, 62f), Toon.Sea, default, false, "Water");
@@ -70,7 +79,7 @@ namespace Fishy
             Rock(world, new Vector3(-6f, 0f, -2.5f), 0.8f);
             Rock(world, new Vector3(22f, 0f, -1f), 1.8f);
             Rock(world, new Vector3(-20f, 0f, -4f), 1.5f);
-            Hut(world, new Vector3(-3f, 0f, -14f));
+            Hut(world, ShackPosition);
             Crate(world, new Vector3(3.5f, 0f, -6f));
             Crate(world, new Vector3(4.3f, 0f, -6.5f));
             Crate(world, new Vector3(3.9f, 0.8f, -6.2f));
@@ -165,7 +174,7 @@ namespace Fishy
             cc.height = 1.6f;
             cc.radius = 0.38f;
             cc.center = new Vector3(0f, 0.8f, 0f);
-            cc.stepOffset = 0.35f;
+            cc.stepOffset = 0.2f; // lower than the smallest fish, so you don't stand on them
 
             go.AddComponent<PlayerStats>();
             go.AddComponent<FishingRod>();

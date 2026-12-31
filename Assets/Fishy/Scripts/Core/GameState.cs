@@ -13,7 +13,7 @@ namespace Fishy
             public float Until;
         }
 
-        public static int Coins;
+        public static int Coins => Progression.Coins;
         public static int FishCaught;
         public static int BiggestCatchValue;
         public static string BiggestCatchName = "-";
@@ -23,7 +23,6 @@ namespace Fishy
 
         public static void Reset()
         {
-            Coins = 0;
             FishCaught = 0;
             BiggestCatchValue = 0;
             BiggestCatchName = "-";
@@ -33,7 +32,8 @@ namespace Fishy
         public static void AddCatch(string name, int value)
         {
             FishCaught++;
-            Coins += value;
+            Progression.AddCoins(value);
+            Progression.Data.totalCaught++;
             if (value > BiggestCatchValue)
             {
                 BiggestCatchValue = value;

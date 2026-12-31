@@ -10,11 +10,13 @@ Co-op fishing where every catch ends in a fight. The world and the heroes are go
 - **Boss fish (later):** the joke is contrast. Boss fish are hyper-detailed and deadly serious, the only realistic thing in a cartoon world. They are expensive to make, so they come after the core loop feels good.
 - **Built from code:** characters are Unity primitives (sphere head, capsule body, rounded boots), so no artist is needed to prototype.
 
-## Core loop (inspired by How to Fish's progression)
+## Core loop: How to Fish's unlocks plus Souls-style levels
 
 1. Fish regular fish on an island.
-2. Sell catches for coins at the bait shack.
-3. Buy better rods, lines, bait and weapons.
+2. Earn coins from every catch.
+3. Spend them at the Bait Shack, mixing both kinds of progression:
+   - **Souls-style:** level Vigor, Endurance and Strength; upgrade weapons +1 to +5; drop your coins when you die and go back for them.
+   - **Unlock everything:** rods, reels, lines, hooks, weapons, hats, outfits and boats.
 4. Hunt the island's boss fish.
 5. Beat it to unlock the next island.
 
@@ -39,12 +41,13 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 - Three fish types; small ones flop back toward the sea, big ones fight with telegraphed lunges and poise.
 - Melee: light and heavy attacks, block, dodge roll, snacks, death and respawn.
 - Cartoon HUD, Souls-style health bar for fish that fight back, pop-up messages.
-- Keyboard/mouse and gamepad input.
+- Keyboard/mouse, PS5 DualSense (PlayStation prompts, rumble, light bar) and Xbox controllers.
+- Bait Shack shop with saved progression: stat levels, weapon upgrades, rods, reels, lines, hooks, hats, outfits, boats (coming soon), and Souls-style lost coins.
 
 ## Roadmap
 
 1. **Feel pass** (after first play-test): tune numbers in `FishSpec`, `WeaponStats`, `FishingRod` and `PlayerStats`.
-2. **Shop and upgrades:** sell at the bait shack, buy rods/lines/bait/weapons.
+2. **More to unlock:** new weapons beyond each fisher's own (frying pan, oar...), bait types, more hats and outfits.
 3. **Sound and juice:** splashes, bonks, reel clicks, screen shake.
 4. **First boss fish:** a hyper-detailed, serious boss with a multi-phase fight.
 5. **Boats:** fight from a boat and in open water.

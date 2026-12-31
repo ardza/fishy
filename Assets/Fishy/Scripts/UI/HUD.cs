@@ -48,7 +48,7 @@ namespace Fishy
 
         void OnGUI()
         {
-            if (Player == null) return;
+            if (Player == null || Shop.IsOpen) return;
             Styles();
             float s = scale;
             var stats = Player.Stats;
@@ -57,13 +57,14 @@ namespace Fishy
             // ---- Top left: who you are, health, stamina, snacks, mode
             float x = 28 * s, y = 24 * s;
             Color coat = FisherBuilder.CoatColor(Player.Kind);
+            coat = Progression.CoatFor(Player.Kind);
             Box(new Rect(x, y, 70 * s, 70 * s), coat, 4 * s);
             GUI.Label(new Rect(x, y, 70 * s, 70 * s), "P1", chip);
             float bx = x + 82 * s;
             Bar(new Rect(bx, y + 4 * s, 300 * s, 24 * s), stats.Health / stats.MaxHealth, Toon.Red);
             Bar(new Rect(bx, y + 36 * s, 300 * s * (stats.MaxStamina / 100f), 18 * s), stats.Stamina / stats.MaxStamina, Toon.Lime);
             GUI.Label(new Rect(bx, y + 56 * s, 400 * s, 30 * s),
-                $"The {Player.Kind}  ·  Snacks ×{stats.Snacks}", small);
+                $"The {Player.Kind}  ·  Lv {Progression.PlayerLevel}  ·  Snacks ×{stats.Snacks}", small);
 
             string swap = $"   [{GameInput.Label("swap")}] swap";
             string mode = Player.Mode == PlayerMode.Rod ? "ROD" + swap : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + swap;

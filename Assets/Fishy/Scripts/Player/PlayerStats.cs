@@ -31,10 +31,26 @@ namespace Fishy
 
         void Awake()
         {
+            ApplyProgression();
             Health = MaxHealth;
             Stamina = MaxStamina;
             spawnPoint = transform.position;
         }
+
+        /// <summary>Picks up Vigor and Endurance levels. Levelling up also tops you up.</summary>
+        public void ApplyProgression()
+        {
+            float oldMaxH = MaxHealth, oldMaxS = MaxStamina;
+            MaxHealth = Progression.MaxHealth;
+            MaxStamina = Progression.MaxStamina;
+            if (MaxHealth > oldMaxH) Health += MaxHealth - oldMaxH;
+            if (MaxStamina > oldMaxS) Stamina += MaxStamina - oldMaxS;
+            Health = Mathf.Min(Health, MaxHealth);
+            Stamina = Mathf.Min(Stamina, MaxStamina);
+        }
+
+        void OnEnable() => Progression.Changed += ApplyProgression;
+        void OnDisable() => Progression.Changed -= ApplyProgression;
 
         void Update()
         {
@@ -95,7 +111,12 @@ namespace Fishy
             GameInput.Rumble(0.9f, 0.6f, 0.3f);
             if (IsDead)
             {
-                GameState.Say("You got eaten. Back to the beach...", Toon.Red);
+                GameState.Say("You got eaten. Your coins are where you fell...", Toon.Red);
+                if (Progression.Coins > 0)
+                {
+                    Progression.DropCoinsAt(transform.position);
+                    LostCoins.SpawnIfAny();
+                }
                 respawnAt = Time.time + 2.5f;
                 OnDied?.Invoke();
             }

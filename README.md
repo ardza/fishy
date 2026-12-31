@@ -45,6 +45,19 @@ The game builds itself when you press Play. To stop it building in a scene, add 
 4. **Reel.** Keep the tension in the green: too slack and it wriggles off, too tight and the line snaps. Steer against the fish's pull. Reeling uses the same stamina as dodging.
 5. **Yank and fight.** Yank a tired fish onto the sand. Small fish flop back toward the sea, so bonk them fast. Big ones stand up and fight with telegraphed lunges: dodge, then punish.
 
+## Progression: the Bait Shack
+
+Walk up to the orange shack and press **E** (Options on PS5, Menu on Xbox). The game pauses while you shop. Progress is saved between sessions.
+
+- **Level Up (Souls-style):** spend coins on **Vigor** (health), **Endurance** (stamina) or **Strength** (damage). Each level costs more than the last.
+- **Weapons:** upgrade each weapon from +1 to +5.
+- **Rods** cast further. **Reels** reel faster for less stamina. **Lines** build tension slower, so they snap less. **Hooks** give a longer strike window, start fish more tired and attract bigger fish.
+- **Hats and outfits:** Bucket Hat, Captain's Cap, Pirate Hat, Fish Hat, Propeller Cap, Crown, and coloured coats.
+- **Boats:** listed as coming soon; they arrive with open-water fishing.
+- **Lost coins:** when you die you drop all your coins where you fell, marked with a beam of light. Walk back to pick them up. Die again first and they're gone.
+
+To wipe your save while testing, use **Edit > Clear All PlayerPrefs** in Unity.
+
 ## The fish
 
 | Fish | Size | On land |
@@ -69,7 +82,8 @@ Assets/Fishy/Scripts/
   Player/    PlayerController, PlayerStats, PlayerCombat, ThirdPersonCamera, FisherBuilder
   Fishing/   FishingRod (the catch state machine), Bobber, Splash
   Fish/      Fish (AI on the line and on land), FishSpec (fish stats), FishSpawner
-  UI/        HUD
+  Progression/  Progression (levels, gear, save), Shop (Bait Shack menu), LostCoins
+  UI/        HUD, UIDraw
 ```
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the game design and roadmap.

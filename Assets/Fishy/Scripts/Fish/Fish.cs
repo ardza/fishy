@@ -53,7 +53,7 @@ namespace Fishy
             rb.isKinematic = true;
             rb.useGravity = true;
             rb.mass = spec.Length * 4f;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.interpolation = RigidbodyInterpolation.None; // moved by script while swimming
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
             var cap = go.AddComponent<CapsuleCollider>();
@@ -218,7 +218,7 @@ namespace Fishy
 
         void OnCollisionEnter(Collision c)
         {
-            if (Current == State.Airborne && !World.IsOverWater(transform.position)) EnterLand();
+            if (Current == State.Airborne && !World.IsInWater(transform.position)) EnterLand();
         }
 
         // ---------- on land ----------
@@ -226,7 +226,6 @@ namespace Fishy
         void EnterLand()
         {
             Current = State.Land;
-            Health = Spec.Health;
             poise = Spec.Poise;
             phase = LandPhase.Flop;
             phaseT = Spec.Aggressive ? 1.2f : 999f;
@@ -257,8 +256,8 @@ namespace Fishy
                     {
                         hopT = Random.Range(0.45f, 1f);
                         // Flop, drifting toward the sea so small fish try to escape.
-                        Vector3 dir = new Vector3(Random.Range(-1f, 1f), 0f, 1.2f).normalized;
-                        rb.AddForce((Vector3.up * 3.5f + dir * 1.4f), ForceMode.VelocityChange);
+                        Vector3 dir = new Vector3(Random.Range(-1f, 1f), 0f, 0.5f).normalized;
+                        rb.AddForce((Vector3.up * 3.5f + dir * 0.6f), ForceMode.VelocityChange);
                         rb.AddTorque(Random.insideUnitSphere * 6f, ForceMode.VelocityChange);
                     }
                     if (Spec.Aggressive && phaseT <= 0f && Grounded()) StandUp();
@@ -375,6 +374,7 @@ namespace Fishy
             Current = State.Dead;
             timer = 0.35f;
             rb.isKinematic = true;
+            rb.interpolation = RigidbodyInterpolation.None;
             col.enabled = false;
             GameState.AddCatch(Spec.Name, Spec.Value);
             Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
@@ -430,6 +430,7 @@ namespace Fishy
             rod = null;
             Current = State.Airborne;
             rb.isKinematic = false;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.constraints = RigidbodyConstraints.None;
             float T = 1.1f;
             Vector3 v = (landPoint - transform.position) / T - 0.5f * Physics.gravity * T;
@@ -445,6 +446,7 @@ namespace Fishy
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.isKinematic = true;
+            rb.interpolation = RigidbodyInterpolation.None;
             rb.constraints = RigidbodyConstraints.None;
             transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             visual.localScale = Vector3.one;

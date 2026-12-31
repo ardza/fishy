@@ -79,7 +79,7 @@ namespace Fishy
 
         public static FisherRig Build(Transform root, FisherKind kind)
         {
-            var coat = CoatColor(kind);
+            var coat = Progression.CoatFor(kind);
 
             var visual = Toon.Empty("Visual", root, Vector3.zero);
             var rig = visual.gameObject.AddComponent<FisherRig>();
@@ -100,9 +100,7 @@ namespace Fishy
             var head = Toon.Empty("Head", visual, new Vector3(0f, 1.2f, 0f));
             rig.Head = head;
             Toon.Part(PrimitiveType.Sphere, head, Vector3.zero, Vector3.one * 0.78f, Toon.Skin);
-            // Rain hat: dome plus brim
-            Toon.Part(PrimitiveType.Sphere, head, new Vector3(0f, 0.17f, 0f), new Vector3(0.84f, 0.5f, 0.84f), coat);
-            Toon.Part(PrimitiveType.Cylinder, head, new Vector3(0f, 0.12f, 0.02f), new Vector3(1.0f, 0.02f, 1.0f), coat);
+            BuildHat(head, Progression.EquippedId(GearSlot.Hat), coat);
             // Googly eyes
             Toon.Part(PrimitiveType.Sphere, head, new Vector3(-0.14f, 0.0f, 0.32f), Vector3.one * 0.2f, Color.white);
             Toon.Part(PrimitiveType.Sphere, head, new Vector3(0.14f, 0.0f, 0.32f), Vector3.one * 0.2f, Color.white);
@@ -125,9 +123,8 @@ namespace Fishy
             rig.LeftArm = BuildArm(visual, coat, -1f, out _);
 
             // Fishing rod in the right hand
-            var rod = Toon.Empty("Rod", rightHand, Vector3.zero, new Vector3(-50f, 0f, 0f));
-            Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.75f, 0f), new Vector3(0.035f, 0.75f, 0.035f), Toon.Wood);
-            Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.15f, 0.06f), new Vector3(0.1f, 0.03f, 0.1f), Toon.DarkSteel, new Vector3(90, 0, 0));
+            var rod = Toon.Empty("Rod", rightHand, Vector3.zero, new Vector3(80f, 0f, 0f));
+            BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel));
             rig.Rod = rod.gameObject;
             rig.RodTip = Toon.Empty("RodTip", rod, new Vector3(0f, 1.5f, 0f));
 
@@ -136,6 +133,102 @@ namespace Fishy
             rig.Weapon.SetActive(false);
 
             return rig;
+        }
+
+        static void BuildRod(Transform rod, string rodId, string reelId)
+        {
+            Color a = Toon.Wood, b = Toon.Wood;
+            float thick = 0.035f;
+            switch (rodId)
+            {
+                case "rod.bamboo": a = Toon.Hex("C9D46A"); b = Toon.Hex("8FA33F"); break;
+                case "rod.carbon": a = Toon.Hex("2F3440"); b = Toon.Red; thick = 0.03f; break;
+                case "rod.lighthouse": a = Color.white; b = Toon.Red; thick = 0.04f; break;
+            }
+            // Two-tone pole in segments
+            for (int i = 0; i < 3; i++)
+                Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.25f + i * 0.5f, 0f), new Vector3(thick * (1f - i * 0.15f), 0.25f, thick * (1f - i * 0.15f)), i % 2 == 0 ? a : b);
+            if (rodId == "rod.lighthouse")
+                Toon.Part(PrimitiveType.Sphere, rod, new Vector3(0f, 1.5f, 0f), Vector3.one * 0.09f, Toon.Yellow);
+
+            Color reel = Toon.DarkSteel;
+            switch (reelId)
+            {
+                case "reel.clicky": reel = Toon.Teal; break;
+                case "reel.turbo": reel = Toon.Red; break;
+                case "reel.golden": reel = Toon.Hex("FFC83D"); break;
+            }
+            Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.15f, 0.07f), new Vector3(0.12f, 0.035f, 0.12f), reel, new Vector3(90, 0, 0));
+            Toon.Part(PrimitiveType.Cube, rod, new Vector3(0.07f, 0.15f, 0.1f), new Vector3(0.03f, 0.08f, 0.03f), Toon.Ink);
+        }
+
+        /// <summary>Every hat is a few primitives sat on the head (head radius is about 0.39).</summary>
+        static void BuildHat(Transform head, string hatId, Color coat)
+        {
+            var hat = Toon.Empty("Hat", head, Vector3.zero);
+            switch (hatId)
+            {
+                case "hat.bucket":
+                {
+                    var c = Toon.Hex("C8B27A");
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.26f, 0f), new Vector3(0.66f, 0.13f, 0.66f), c);
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.15f, 0f), new Vector3(0.98f, 0.02f, 0.98f), c);
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.2f, 0f), new Vector3(0.68f, 0.03f, 0.68f), Toon.Ink);
+                    break;
+                }
+                case "hat.captain":
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.3f, 0f), new Vector3(0.74f, 0.1f, 0.74f), Color.white);
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.2f, 0f), new Vector3(0.7f, 0.05f, 0.7f), Toon.Ink);
+                    Toon.Part(PrimitiveType.Cube, hat, new Vector3(0f, 0.17f, 0.36f), new Vector3(0.42f, 0.03f, 0.2f), Toon.Ink, new Vector3(12f, 0f, 0f));
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.27f, 0.37f), new Vector3(0.12f, 0.1f, 0.04f), Toon.Hex("FFC83D"));
+                    break;
+                case "hat.pirate":
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.26f, 0f), new Vector3(1.15f, 0.28f, 0.62f), Toon.Ink);
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.34f, 0.2f), new Vector3(0.14f, 0.12f, 0.05f), Color.white);
+                    Toon.Part(PrimitiveType.Cube, hat, new Vector3(0f, 0.23f, 0.25f), new Vector3(1f, 0.03f, 0.03f), Toon.Hex("FFC83D"));
+                    break;
+                case "hat.fish":
+                {
+                    var c = Toon.Orange;
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.36f, 0f), new Vector3(0.95f, 0.38f, 0.42f), c);
+                    Toon.Part(PrimitiveType.Cube, hat, new Vector3(-0.55f, 0.36f, 0f), new Vector3(0.22f, 0.32f, 0.04f), Toon.Hex("FF6F3D"), new Vector3(0f, 0f, 45f));
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0.3f, 0.42f, 0.16f), Vector3.one * 0.13f, Color.white);
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0.33f, 0.42f, 0.21f), Vector3.one * 0.06f, Toon.Ink);
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0.3f, 0.42f, -0.16f), Vector3.one * 0.13f, Color.white);
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0.33f, 0.42f, -0.21f), Vector3.one * 0.06f, Toon.Ink);
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0.47f, 0.33f, 0f), new Vector3(0.07f, 0.06f, 0.12f), Toon.Red);
+                    break;
+                }
+                case "hat.propeller":
+                {
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.2f, 0f), new Vector3(0.82f, 0.5f, 0.82f), Toon.Red);
+                    Toon.Part(PrimitiveType.Cube, hat, new Vector3(0f, 0.12f, 0.36f), new Vector3(0.5f, 0.03f, 0.22f), Toon.Yellow);
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.5f, 0f), new Vector3(0.04f, 0.08f, 0.04f), Toon.Ink);
+                    var blades = Toon.Empty("Propeller", hat, new Vector3(0f, 0.58f, 0f));
+                    Toon.Part(PrimitiveType.Cube, blades, Vector3.zero, new Vector3(0.7f, 0.02f, 0.1f), Toon.Teal);
+                    Toon.Part(PrimitiveType.Cube, blades, Vector3.zero, new Vector3(0.1f, 0.02f, 0.7f), Toon.Yellow);
+                    blades.gameObject.AddComponent<Spin>().DegreesPerSecond = new Vector3(0f, 540f, 0f);
+                    break;
+                }
+                case "hat.crown":
+                {
+                    var gold = Toon.Hex("FFC83D");
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.36f, 0f), new Vector3(0.5f, 0.09f, 0.5f), gold);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = i * Mathf.PI * 2f / 5f;
+                        var p = new Vector3(Mathf.Sin(a) * 0.23f, 0.5f, Mathf.Cos(a) * 0.23f);
+                        Toon.Part(PrimitiveType.Cube, hat, p, new Vector3(0.08f, 0.14f, 0.08f), gold, new Vector3(0f, a * Mathf.Rad2Deg, 45f));
+                        Toon.Part(PrimitiveType.Sphere, hat, p + Vector3.up * 0.09f, Vector3.one * 0.06f, i % 2 == 0 ? Toon.Red : Toon.Teal);
+                    }
+                    break;
+                }
+                default:
+                    // Rain hat: dome plus brim in the coat colour
+                    Toon.Part(PrimitiveType.Sphere, hat, new Vector3(0f, 0.17f, 0f), new Vector3(0.84f, 0.5f, 0.84f), coat);
+                    Toon.Part(PrimitiveType.Cylinder, hat, new Vector3(0f, 0.12f, 0.02f), new Vector3(1.0f, 0.02f, 1.0f), coat);
+                    break;
+            }
         }
 
         static Transform BuildArm(Transform visual, Color coat, float side, out Transform hand)
@@ -149,8 +242,9 @@ namespace Fishy
 
         static Transform BuildWeapon(Transform hand, FisherKind kind)
         {
-            // Weapons point along the hand's local +Y (out of the fist), tilted forward.
-            var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(-70f, 0f, 0f));
+            // Weapons are built along local +Y. The hanging hand's +Y points back up the arm,
+            // so the weapon is tilted +70 degrees to point forward and up.
+            var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(70f, 0f, 0f));
             switch (kind)
             {
                 case FisherKind.Gutter:

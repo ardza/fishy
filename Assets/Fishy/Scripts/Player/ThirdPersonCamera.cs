@@ -35,6 +35,8 @@ namespace Fishy
         {
             if (Target == null) return;
 
+            if (Shop.IsOpen) return;
+
             if (GameInput.EscapeDown)
             {
                 Cursor.lockState = CursorLockMode.None;
