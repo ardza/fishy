@@ -222,7 +222,14 @@ namespace Fishy
                 }
                 case State.Reeling:
                 case State.ReadyToYank:
-                    if (GameInput.PrimaryHeld) reelPhase += Time.deltaTime * 1.6f / anim.Length("Reel");
+                    if (GameInput.PrimaryHeld)
+                    {
+                        reelPhase += Time.deltaTime * 1.6f / anim.Length("Reel");
+                        // Ratchet: eight clicks per turn of the crank, a bit higher as the line tightens.
+                        int click = Mathf.FloorToInt(reelPhase * 8f);
+                        if (click != lastReelClick) Sfx.At(Sfx.S.ReelClick, transform.position, 0.35f, 1f + Tension * 0.4f);
+                        lastReelClick = click;
+                    }
                     anim.Upper("Reel", reelPhase);
                     // The baked hand goes round the crank once per clip loop (CRANK_R in fisher_rig.py).
                     if (rig.Crank != null) rig.Crank.localRotation = Quaternion.AngleAxis(Mathf.Repeat(reelPhase, 1f) * 360f, Vector3.right);
@@ -246,6 +253,7 @@ namespace Fishy
         }
 
         bool switchToFightAfterYank;
+        int lastReelClick;
         float rodBendNow, reelPhase, releaseNt = 0.45f, releaseCatchUp;
 
         /// <summary>Bends the rod's segments progressively, so the tip curves most.</summary>
@@ -275,6 +283,7 @@ namespace Fishy
                 // Release now, launch the bobber when the rod whips forward.
                 pendingVel = CastVelocity();
                 pendingCast = true;
+                Sfx.At(Sfx.S.Whoosh, transform.position, 0.6f + 0.4f * Charge, 1.1f - 0.2f * Charge);
                 Current = State.Flying;
                 timer = 0f;
                 return;
@@ -338,6 +347,7 @@ namespace Fishy
                 Hooked.Stamina *= 0.7f;
                 GameState.Say("Perfect hook!", Toon.Lime);
                 Juice.Pow(Hooked.transform.position + Vector3.up * 1.2f, "PERFECT!", Toon.Lime, 1.2f);
+                Sfx.Ui(Sfx.S.Perfect, 0.7f);
             }
             else GameState.Say("Hooked!", Color.white);
 
@@ -401,6 +411,7 @@ namespace Fishy
                 f.Escape();
                 GameInput.Rumble(1f, 1f, 0.35f);
                 Juice.Pow(transform.position + transform.forward * 2f + Vector3.up * 2f, "SNAP!", Toon.Red, 1.3f);
+                Sfx.At(Sfx.S.LineSnap, transform.position);
                 Juice.Shake(0.3f);
                 Cancel("SNAP! The line broke.");
                 return;
@@ -479,6 +490,7 @@ namespace Fishy
             f.Yank(land);
             GameInput.Rumble(0.8f, 0.4f, 0.25f);
             Juice.Pow(f.transform.position + Vector3.up * 1.2f, "YOINK!", Toon.Yellow, 1.3f);
+            Sfx.At(Sfx.S.Yoink, transform.position);
             Juice.Shake(0.2f);
             DestroyBobber();
             Current = State.Recover;

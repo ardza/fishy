@@ -147,7 +147,10 @@ namespace Fishy
                 SetMode(Mode == PlayerMode.Rod ? PlayerMode.Fight : PlayerMode.Rod);
 
             if (GameInput.SnackDown && !IsEating && !IsDodging && !CombatBusy && Stats.EatSnack())
+            {
+                Sfx.At(Sfx.S.Eat, transform.position, 0.7f);
                 snackT = 0.9f;
+            }
             if (snackT > 0f) snackT -= dt;
 
             Vector2 mv = (Rod != null && Rod.LocksMovement) ? Vector2.zero : GameInput.Move;
@@ -164,6 +167,7 @@ namespace Fishy
                 {
                     dodgeT = 0f;
                     Juice.Dust(transform.position, 5, 0.3f);
+                    Sfx.At(Sfx.S.Roll, transform.position, 0.8f);
                     dodgeDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
                 }
             }
@@ -251,7 +255,11 @@ namespace Fishy
                 // Metres per cycle (model units) for the Harpooner's legs; shorter legs take shorter steps.
                 float legs = Rig.Kind == FisherKind.Gutter ? 0.94f / 1.06f : Rig.Kind == FisherKind.Anchor ? 1f / 1.06f : 1f;
                 float stride = (running ? 5.2f : 1.9f) * legs;
+                float before = walkPhase;
                 walkPhase += dt * speed / (stride * FisherModel.ModelScale);
+                // Two footfalls per cycle.
+                if (Mathf.Floor(walkPhase * 2f) != Mathf.Floor(before * 2f))
+                    Sfx.At(Sfx.S.Step, transform.position, running ? 0.45f : 0.25f, running ? 1f : 1.15f);
                 anim.Base(running ? "Run" : "Walk", walkPhase);
             }
             else

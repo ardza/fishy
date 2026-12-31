@@ -124,6 +124,7 @@ namespace Fishy
             }
             heavy = isHeavy;
             phase = Phase.Windup;
+            Sfx.At(isHeavy ? Sfx.S.HeavyWhoosh : Sfx.S.Whoosh, transform.position, 0.7f);
             t = 0f;
 
             // Soft lock: turn toward the nearest fish in front.

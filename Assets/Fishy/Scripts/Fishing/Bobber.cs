@@ -49,6 +49,7 @@ namespace Fishy
                 {
                     splashed = true;
                     Splash.Spawn(new Vector3(p.x, World.WaterSurfaceY, p.z), 0.7f, Color.white);
+                    Sfx.At(Sfx.S.Plop, p);
                 }
                 float targetDepth = Time.time < dunkUntil ? 0.45f : 0.02f;
                 float spring = (depth - targetDepth) * 60f;
@@ -71,12 +72,14 @@ namespace Fishy
             if (rb.isKinematic) return;
             rb.AddForce(Vector3.down * 1.6f, ForceMode.VelocityChange);
             Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 0.35f, Color.white);
+            Sfx.At(Sfx.S.Plop, transform.position, 0.5f, 1.3f);
         }
 
         public void Dunk()
         {
             dunkUntil = Time.time + 1f;
             Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 0.9f, Color.white);
+            Sfx.At(Sfx.S.Bite, transform.position);
         }
 
         /// <summary>While a fish is on the line the bobber rides along above it.</summary>

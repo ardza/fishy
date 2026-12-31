@@ -284,6 +284,7 @@ namespace Fishy
             {
                 landSquash = 1f;
                 Juice.Dust(transform.position, 3, 0.18f + Spec.Length * 0.1f);
+                Sfx.At(Sfx.S.Flop, transform.position, 0.5f, 1.2f - Spec.Length * 0.3f);
             }
             wasGrounded = g;
             lastVy = vy;
@@ -351,6 +352,7 @@ namespace Fishy
                         lungeHit = false;
                         rb.linearVelocity = transform.forward * Spec.LungeSpeed + Vector3.up * 3f;
                         Juice.Dust(transform.position, 5, 0.3f);
+                        Sfx.At(Sfx.S.HeavyWhoosh, transform.position, 0.8f, 0.8f);
                     }
                     break;
 
@@ -405,6 +407,7 @@ namespace Fishy
             Splash.Spawn(transform.position + Vector3.up * 0.3f, 0.3f + Spec.Length * 0.2f, Color.white);
             Juice.Pow(transform.position + Vector3.up * 0.6f, Juice.HitWord(heavy), heavy ? Toon.Orange : Toon.Yellow, heavy ? 1.3f : 1f);
             Juice.Sparks(transform.position + Vector3.up * 0.3f, heavy ? Toon.Orange : Toon.Yellow, heavy ? 9 : 5);
+            Sfx.At(heavy ? Sfx.S.Thud : Sfx.S.Bonk, transform.position, 1f, heavy ? 1f : 1.1f - Spec.Length * 0.2f);
             Juice.Shake(heavy ? 0.35f : 0.15f);
 
             if (Health <= 0f)
@@ -428,6 +431,7 @@ namespace Fishy
                     rb.AddTorque(Random.onUnitSphere * 8f, ForceMode.VelocityChange);
                     GameState.Say("Staggered!", Toon.Yellow);
                     Juice.Pow(transform.position + Vector3.up * 1.2f, "STAGGERED!", Toon.Lime, 1.1f);
+                    Sfx.At(Sfx.S.Stagger, transform.position);
                 }
             }
         }
@@ -441,6 +445,7 @@ namespace Fishy
             col.enabled = false;
             GameState.AddCatch(Spec.Name, Spec.Value);
             Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{Spec.Value} coins", Toon.Yellow, 0.9f);
+            Sfx.At(Sfx.S.Coin, transform.position);
             Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
         }
 
@@ -501,12 +506,14 @@ namespace Fishy
             rb.linearVelocity = v;
             rb.angularVelocity = Random.onUnitSphere * 10f;
             Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 1f + Spec.Length, Color.white);
+            Sfx.At(Spec.Length > 0.7f ? Sfx.S.BigSplash : Sfx.S.Splash, transform.position);
         }
 
         void ReturnToSea(string message)
         {
             GameState.Say(message, Toon.Sky);
             Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 1f, Color.white);
+            Sfx.At(Sfx.S.Splash, transform.position);
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.isKinematic = true;

@@ -99,6 +99,7 @@ namespace Fishy
                         TrySpend(cost);
                         GameState.Say("Blocked!", Toon.Steel);
                         Juice.Pow(transform.position + Vector3.up * 1.8f, "CLANG!", Toon.Steel, 1f);
+                        Sfx.At(Sfx.S.Clang, transform.position);
                         Juice.Sparks(transform.position + transform.forward * 0.6f + Vector3.up * 1f, Color.white, 4);
                         GameInput.Rumble(0.3f, 0.5f, 0.12f);
                         return false;
@@ -112,6 +113,8 @@ namespace Fishy
             LastHitTime = Time.time;
             GameInput.Rumble(0.9f, 0.6f, 0.3f);
             Juice.Pow(transform.position + Vector3.up * 2f, "OOF!", Toon.Red, 1.1f);
+            Sfx.At(Sfx.S.Oof, transform.position);
+            Sfx.At(Sfx.S.Thud, transform.position, 0.6f);
             Juice.Shake(0.4f);
             if (IsDead)
             {
@@ -124,6 +127,7 @@ namespace Fishy
                 }
                 respawnAt = Time.time + 2.5f;
                 OnDied?.Invoke();
+                Sfx.Ui(Sfx.S.Death, 0.8f);
             }
             return true;
         }

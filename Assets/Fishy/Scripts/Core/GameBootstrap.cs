@@ -22,6 +22,7 @@ namespace Fishy
             GameState.Reset();
             Progression.Load();
             Look.ApplyGlobals();
+            Sfx.Init();
             BuildWorld();
             var player = BuildPlayer(new Vector3(0f, 0.1f, -3f));
             var cam = SetUpCamera(player);

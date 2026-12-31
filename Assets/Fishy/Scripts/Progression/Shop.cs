@@ -124,8 +124,13 @@ namespace Fishy
             {
                 Flash(what, Toon.Lime);
                 GameInput.Rumble(0.2f, 0.4f, 0.12f);
+                Sfx.Ui(Sfx.S.Buy, 0.7f);
             }
-            else Flash("Not enough coins!", Toon.Red);
+            else
+            {
+                Flash("Not enough coins!", Toon.Red);
+                Sfx.Ui(Sfx.S.Nope, 0.6f);
+            }
         }
 
         void BuildRows()
@@ -181,6 +186,7 @@ namespace Fishy
                         {
                             Progression.Equip(item);
                             Flash($"Equipped {item.Name}", Color.white);
+                            Sfx.Ui(Sfx.S.Blip, 0.6f);
                         }
                         else Bought(Progression.TryBuy(item), $"Bought {item.Name}!");
                     }

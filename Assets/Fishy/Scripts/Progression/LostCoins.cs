@@ -49,6 +49,7 @@ namespace Fishy
                     int n = Progression.RecoverLostCoins();
                     GameState.Say($"Recovered {n} coins!", Toon.Yellow);
                     GameInput.Rumble(0.3f, 0.6f, 0.2f);
+                    Sfx.Ui(Sfx.S.LevelUp, 0.7f);
                     Splash.Spawn(transform.position + Vector3.up * 0.6f, 1.2f, Toon.Yellow);
                     current = null;
                     Destroy(gameObject);
