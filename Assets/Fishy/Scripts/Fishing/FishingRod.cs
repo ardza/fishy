@@ -48,6 +48,9 @@ namespace Fishy
         public bool Aiming => Current == State.Charging || (Current == State.Idle && Player != null && Player.Mode == PlayerMode.Rod && GameInput.SecondaryHeld);
         public bool WantsFish => Current == State.Waiting && ClaimedBy == null && bobber != null && bobber.InWater;
         public Vector3 BobberPosition => bobber != null ? bobber.transform.position : transform.position;
+        /// <summary>For co-op: the bobber is out (and drawn with a line), and how tight the line is.</summary>
+        public bool BobberOut => bobber != null && Player != null && Player.Mode == PlayerMode.Rod;
+        public float LineTightness => (Current == State.Reeling || Current == State.ReadyToYank) ? Tension : 0.1f;
         public float FishStamina01 => Hooked != null ? Mathf.Clamp01(Hooked.Stamina / Hooked.Spec.MaxStamina) : 0f;
 
         PlayerStats stats;

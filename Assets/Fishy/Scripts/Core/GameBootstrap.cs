@@ -193,6 +193,7 @@ namespace Fishy
             go.AddComponent<FishingRod>();
             go.AddComponent<PlayerCombat>();
             var pc = go.AddComponent<PlayerController>();
+            go.AddComponent<CoopRevive>();
             go.SetActive(true);
             return pc;
         }

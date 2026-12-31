@@ -24,7 +24,7 @@ namespace Fishy
     public class Net : MonoBehaviour
     {
         /// <summary>Bump when the messages change, so old and new builds refuse each other.</summary>
-        public const int Protocol = 1;
+        public const int Protocol = 2;
         public const int MaxPlayers = 4;
         public const ushort LocalPort = 7777;
         const float SendRate = 20f;
@@ -54,7 +54,7 @@ namespace Fishy
         static Net instance;
         static readonly Dictionary<int, RemoteFisher> remotes = new Dictionary<int, RemoteFisher>();
 
-        enum Msg : byte { Hello = 1, Welcome = 2, Refuse = 3, State = 4, Look = 5, Left = 6, FishState = 7, FishGone = 8, FishHit = 9, FishBite = 10 }
+        enum Msg : byte { Hello = 1, Welcome = 2, Refuse = 3, State = 4, Look = 5, Left = 6, FishState = 7, FishGone = 8, FishHit = 9, FishBite = 10, Revive = 11 }
         const byte Everyone = 255;
 
         /// <summary>One fish message. Which fields are used depends on the type.</summary>
@@ -406,7 +406,7 @@ namespace Fishy
                 foreach (var o in peers)
                     if (o != p && o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); driver.EndSend(w); }
             }
-            else if (type == Msg.FishState || type == Msg.FishGone || type == Msg.FishHit || type == Msg.FishBite)
+            else if (type == Msg.FishState || type == Msg.FishGone || type == Msg.FishHit || type == Msg.FishBite || type == Msg.Revive)
             {
                 var m = ReadFish(type, ref r);
                 if (r.HasFailedReads) return;
@@ -504,6 +504,7 @@ namespace Fishy
                 case Msg.FishGone:
                 case Msg.FishHit:
                 case Msg.FishBite:
+                case Msg.Revive:
                 {
                     var m = ReadFish(type, ref r);
                     if (!r.HasFailedReads) HandleFish(m);
@@ -555,6 +556,13 @@ namespace Fishy
                 Mode = (byte)p.Mode,
                 Dead = p.Stats != null && p.Stats.IsDead,
             };
+            var rod = p.Rod;
+            if (rod != null && rod.BobberOut)
+            {
+                s.Bobber = true;
+                s.BobberPos = rod.BobberPosition;
+                s.LineTight = rod.LineTightness;
+            }
             var anim = p.Rig != null ? p.Rig.Anim : null;
             if (anim != null)
             {
@@ -638,6 +646,13 @@ namespace Fishy
             instance.Send(new FishMsg { Type = Msg.FishBite, To = (byte)friendId, Damage = damage, HitFrom = from });
         }
 
+        /// <summary>Feed a downed friend a snack.</summary>
+        public static void SendRevive(int friendId)
+        {
+            if (instance == null || !Online) return;
+            instance.Send(new FishMsg { Type = Msg.Revive, To = (byte)friendId });
+        }
+
         /// <summary>Send from this game: a client sends everything to the host, who passes it on.</summary>
         void Send(FishMsg m)
         {
@@ -686,6 +701,12 @@ namespace Fishy
                 {
                     var f = Fish.Find(m.Key);
                     if (f != null && !f.Puppet) f.TakeHit(m.Damage, m.HitFrom, m.Knockback, m.Heavy, m.Poise);
+                    break;
+                }
+                case Msg.Revive:
+                {
+                    var me = instance != null ? instance.Me : null;
+                    if (me != null && me.Stats != null) me.Stats.Revive($"P{m.From + 1}");
                     break;
                 }
                 case Msg.FishBite:
@@ -796,9 +817,10 @@ namespace Fishy
             w.WriteByte((byte)s.Id);
             w.WriteFloat(s.Position.x); w.WriteFloat(s.Position.y); w.WriteFloat(s.Position.z);
             w.WriteFloat(s.Yaw);
-            w.WriteByte((byte)(s.Mode | (s.Dead ? 0x80 : 0)));
+            w.WriteByte((byte)(s.Mode | (s.Dead ? 0x80 : 0) | (s.Bobber ? 0x40 : 0)));
             WriteStr(ref w, s.Base); w.WriteFloat(s.BaseTime);
             WriteStr(ref w, s.Upper); w.WriteFloat(s.UpperTime);
+            if (s.Bobber) { WriteVec(ref w, s.BobberPos); w.WriteByte((byte)Mathf.RoundToInt(Mathf.Clamp01(s.LineTight) * 255f)); }
         }
 
         static RemoteFisher.State ReadState(ref DataStreamReader r)
@@ -807,10 +829,12 @@ namespace Fishy
             s.Position = new Vector3(r.ReadFloat(), r.ReadFloat(), r.ReadFloat());
             s.Yaw = r.ReadFloat();
             int f = r.ReadByte();
-            s.Mode = (byte)(f & 0x7F);
+            s.Mode = (byte)(f & 0x3F);
             s.Dead = (f & 0x80) != 0;
+            s.Bobber = (f & 0x40) != 0;
             s.Base = ReadStr(ref r); s.BaseTime = r.ReadFloat();
             s.Upper = ReadStr(ref r); s.UpperTime = r.ReadFloat();
+            if (s.Bobber) { s.BobberPos = ReadVec(ref r); s.LineTight = r.ReadByte() / 255f; }
             return s;
         }
 

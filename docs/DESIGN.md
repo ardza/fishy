@@ -57,5 +57,5 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words); music and a mix pass after the play-test.
 4. **First boss fish:** a hyper-detailed, serious boss with a multi-phase fight.
 5. **Boats:** fight from a boat and in open water.
-6. **Online co-op:** first slice built (Unity Relay join codes over Unity Transport, version check, friends' fishers shown and animated). Shared fish done (owned by whoever hooked it, everyone fights it, everyone gets the coins). Next: friends' bobbers and fishing lines, revive a downed friend.
+6. **Online co-op:** first slice built (Unity Relay join codes over Unity Transport, version check, friends' fishers shown and animated). Shared fish done (owned by whoever hooked it, everyone fights it, everyone gets the coins). Friends' bobbers and lines show; a downed friend can be revived by feeding them a snack (hold the snack button next to them for 1.5 s), otherwise they respawn after 20 s and drop their coins as in solo.
 7. **More islands.**

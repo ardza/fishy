@@ -17,6 +17,9 @@ namespace Fishy
             public bool Dead;
             public string Base, Upper;
             public float BaseTime, UpperTime;
+            public bool Bobber;
+            public Vector3 BobberPos;
+            public float LineTight;
         }
 
         public int Id;
@@ -36,6 +39,12 @@ namespace Fishy
         float lastBaseTime = -1f, lastUpperTime = -1f, lastStateAt;
         string lastBaseClip, lastUpperClip;
 
+        GameObject bobber;
+        LineRenderer line;
+        Vector3 bobberTarget;
+        float lineTight;
+        bool bobberOut;
+
         public string Label => $"P{Id + 1}  {kind}";
         public bool IsDead => dead;
 
@@ -51,6 +60,8 @@ namespace Fishy
             FisherBuilder.Override = g;
             try { rig = FisherBuilder.Build(transform, k); }
             finally { FisherBuilder.Override = null; }
+            // The line is drawn after the pose is evaluated, so it starts at the rod tip.
+            if (rig.Anim != null) rig.Anim.AfterEvaluate = DrawLine;
             ApplyMode();
         }
 
@@ -78,6 +89,12 @@ namespace Fishy
             baseClip = s.Base; baseTime = s.BaseTime;
             upperClip = s.Upper; upperTime = s.UpperTime;
 
+            // Their bobber and fishing line.
+            if (s.Bobber && !bobberOut && bobber != null) bobber.transform.position = s.BobberPos;
+            bobberOut = s.Bobber;
+            bobberTarget = s.BobberPos;
+            lineTight = s.LineTight;
+
             // A friend who never sent their look yet still shows up, in default gear.
             if (!haveLook) ApplyLook(FisherKind.Harpooner, FisherBuilder.Loadout.Mine);
         }
@@ -97,9 +114,57 @@ namespace Fishy
             if (rig.Weapon != null) rig.Weapon.SetActive(mode == PlayerMode.Fight);
         }
 
+        void MakeBobber()
+        {
+            // Looks like your own bobber, without the physics.
+            bobber = Toon.Part(PrimitiveType.Sphere, null, bobberTarget, Vector3.one * 0.28f, Toon.Red, default, false, "Friend Bobber");
+            Toon.Part(PrimitiveType.Sphere, bobber.transform, new Vector3(0f, 0.22f, 0f), new Vector3(0.95f, 0.6f, 0.95f), Color.white);
+            Toon.Part(PrimitiveType.Cylinder, bobber.transform, new Vector3(0f, 0.6f, 0f), new Vector3(0.12f, 0.25f, 0.12f), Toon.Ink);
+            foreach (var c in bobber.GetComponentsInChildren<Collider>()) Destroy(c);
+            var lg = new GameObject("Friend Line");
+            lg.transform.SetParent(transform, false);
+            line = lg.AddComponent<LineRenderer>();
+            line.positionCount = 16;
+            line.widthMultiplier = 0.025f;
+            line.numCapVertices = 2;
+            line.sharedMaterial = Toon.Mat(Color.white);
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.useWorldSpace = true;
+        }
+
+        void DrawLine()
+        {
+            if (line == null) return;
+            bool show = bobberOut && rig != null && rig.RodTip != null && mode == PlayerMode.Rod;
+            line.enabled = show;
+            if (!show) return;
+            Vector3 a = rig.RodTip.position;
+            Vector3 b = bobber.transform.position + Vector3.up * 0.1f;
+            float sag = Mathf.Lerp(0.12f, 0.01f, lineTight) * Vector3.Distance(a, b);
+            Vector3 mid = (a + b) * 0.5f + Vector3.down * sag;
+            for (int i = 0; i < line.positionCount; i++)
+            {
+                float t = i / (line.positionCount - 1f);
+                line.SetPosition(i, (1 - t) * (1 - t) * a + 2 * (1 - t) * t * mid + t * t * b);
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (bobber != null) Destroy(bobber);
+        }
+
         void Update()
         {
             if (!haveState) return;
+            if (bobberOut && bobber == null) MakeBobber();
+            if (bobber != null)
+            {
+                bobber.SetActive(bobberOut);
+                if (bobberOut)
+                    bobber.transform.position = Vector3.Lerp(bobber.transform.position, bobberTarget, 1f - Mathf.Exp(-16f * Time.deltaTime));
+            }
+            if (rig != null && rig.Anim == null) DrawLine();   // shape-built fishers have no pose pass
             float dt = Time.deltaTime;
             float k = 1f - Mathf.Exp(-14f * dt);
             transform.position = Vector3.Lerp(transform.position, targetPos, k);

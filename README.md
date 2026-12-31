@@ -50,6 +50,8 @@ Co-op uses Unity Relay, so friends join with a short code and nobody has to touc
 - **Join:** choose **Join co-op**, type or paste the code (Ctrl+V), and press Enter.
 - Everyone needs the **same build**. A friend on a different version is turned away with a message saying so.
 - A fish someone hooks shows up for everyone. When it lands, pile in: anyone can hit it, it can bite any of you, and everyone gets the coins when it goes down. Fish still swimming around are only in your own game until someone hooks one.
+- You see your friends' bobbers and fishing lines too.
+- **Down, not out:** in co-op, a fish that beats you knocks you down for 20 seconds. A friend can stand next to you and hold the snack button (F / Square / X) to feed you back up; it doesn't use their snacks. Press dodge to give up and respawn; only then do your coins drop.
 
 The Unity project must be linked to the Fishy Unity Cloud project (Edit > Project Settings > Services) with Relay turned on at cloud.unity.com.
 

@@ -138,7 +138,10 @@ namespace Fishy
                 Fill(new Rect(0, Screen.height * 0.4f, Screen.width, 120 * s), new Color(0, 0, 0, 0.55f));
                 var st = new GUIStyle(big);
                 st.normal.textColor = new Color(0.75f, 0.1f, 0.1f);
-                GUI.Label(new Rect(0, Screen.height * 0.4f, Screen.width, 120 * s), "YOU GOT FILLETED", st);
+                GUI.Label(new Rect(0, Screen.height * 0.4f, Screen.width, 120 * s), stats.Downed ? "YOU'RE DOWN!" : "YOU GOT FILLETED", st);
+                if (stats.Downed)
+                    Chip(new Rect(Screen.width / 2f - 330 * s, Screen.height * 0.4f + 128 * s, 660 * s, 44 * s),
+                         $"A friend can revive you with a snack   ·   [{GameInput.Label("dodge")}] respawn now ({Mathf.CeilToInt(stats.RespawnIn)})", Color.white);
             }
 
             // ---- Click to play / help

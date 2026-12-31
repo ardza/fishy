@@ -122,6 +122,7 @@ namespace Fishy
 
             if (Stats.IsDead)
             {
+                if (Stats.Downed && GameInput.DodgeOrYankDown) Stats.RespawnNow();
                 dodgeT = -1f;
                 Stats.Invulnerable = false;
                 if (Rig.Anim != null)
@@ -154,7 +155,7 @@ namespace Fishy
             if (GameInput.SwapDown && RodIdle && !CombatBusy && !IsDodging)
                 SetMode(Mode == PlayerMode.Rod ? PlayerMode.Fight : PlayerMode.Rod);
 
-            if (GameInput.SnackDown && !IsEating && !IsDodging && !CombatBusy && Stats.EatSnack())
+            if (GameInput.SnackDown && !IsEating && !IsDodging && !CombatBusy && !CoopRevive.NearDownedFriend && Stats.EatSnack())
             {
                 Sfx.At(Sfx.S.Eat, transform.position, 0.7f);
                 snackT = 0.9f;

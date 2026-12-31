@@ -77,6 +77,20 @@ namespace Fishy
         public static bool DodgeOrYankDown => KeyDown(KeyCode.Space) || PadDown(PadButton.South) || PadDown(PadButton.East);
         public static bool SwapDown => KeyDown(KeyCode.Q) || PadDown(PadButton.North);
         public static bool SnackDown => KeyDown(KeyCode.F) || PadDown(PadButton.West);
+        /// <summary>Snack button held down (feeding a downed friend).</summary>
+        public static bool SnackHeld
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k != null && k.fKey.isPressed) return true;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                if (Input.GetKey(KeyCode.F)) return true;
+#endif
+                return PadHeld(PadButton.West);
+            }
+        }
         public static bool HelpDown => KeyDown(KeyCode.H) || PadDown(PadButton.Select);
         public static bool EscapeDown => KeyDown(KeyCode.Escape);
         /// <summary>Esc or Options/Start: open or close the pause menu.</summary>

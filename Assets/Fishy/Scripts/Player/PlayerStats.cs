@@ -29,6 +29,12 @@ namespace Fishy
         public System.Action OnDied;
         public System.Action OnRespawned;
 
+        /// <summary>Knocked down in co-op: a friend can revive you before you respawn.</summary>
+        public bool Downed { get; private set; }
+        public float RespawnIn => respawnAt > 0f ? Mathf.Max(0f, respawnAt - Time.time) : 0f;
+        public const float DownedTime = 20f;
+        Vector3 fellAt;
+
         void Awake()
         {
             ApplyProgression();
@@ -116,7 +122,17 @@ namespace Fishy
             Sfx.At(Sfx.S.Oof, transform.position);
             Sfx.At(Sfx.S.Thud, transform.position, 0.6f);
             Juice.Shake(0.4f);
-            if (IsDead)
+            if (IsDead && Net.Online && Net.PlayerCount > 1)
+            {
+                // Co-op: you're down, not out. Coins only drop if nobody revives you.
+                Downed = true;
+                fellAt = transform.position;
+                GameState.Say("You're down! A friend can feed you a snack to revive you.", Toon.Orange);
+                respawnAt = Time.time + DownedTime;
+                OnDied?.Invoke();
+                Sfx.Ui(Sfx.S.Death, 0.8f);
+            }
+            else if (IsDead)
             {
                 bool hadCoins = Progression.Coins > 0;
                 GameState.Say(hadCoins ? "You got eaten. Your coins are where you fell..." : "You got eaten.", Toon.Red);
@@ -141,8 +157,39 @@ namespace Fishy
             return true;
         }
 
+        /// <summary>Give up waiting for a friend and respawn now.</summary>
+        public void RespawnNow()
+        {
+            if (IsDead) respawnAt = Time.time;
+        }
+
+        /// <summary>A friend fed you a snack: back up where you fell, with some health.</summary>
+        public void Revive(string by)
+        {
+            if (!IsDead) return;
+            Downed = false;
+            respawnAt = -1f;
+            Health = MaxHealth * 0.4f;
+            Stamina = MaxStamina * 0.5f;
+            GameState.Say(by + " revived you!", Toon.Lime);
+            Juice.Pow(transform.position + Vector3.up * 2f, "REVIVED!", Toon.Lime, 1.2f);
+            Sfx.At(Sfx.S.LevelUp, transform.position, 0.7f);
+            GameInput.Rumble(0.3f, 0.3f, 0.2f);
+            OnRespawned?.Invoke();
+        }
+
         void Respawn()
         {
+            if (Downed)
+            {
+                // Nobody came: drop your coins where you fell, as in solo.
+                Downed = false;
+                if (Progression.Coins > 0 || Progression.HasLostCoins)
+                {
+                    Progression.DropCoinsAt(fellAt);
+                    LostCoins.SpawnIfAny();
+                }
+            }
             respawnAt = -1f;
             Health = MaxHealth;
             Stamina = MaxStamina;
