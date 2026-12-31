@@ -396,10 +396,15 @@ hm = hat_obj.modifiers.new("Skeleton", 'ARMATURE'); hm.object = arm_obj
 pb = arm_obj.pose.bones
 for b in pb: b.rotation_mode = 'XYZ'
 
+SPINE = ("Hips", "Chest", "Head")
 def key(frame, pose):
     """pose: {bone: (rx, ry, rz) degrees, optional 'loc': (x,y,z)} — rotations in bone-local space."""
     for b in pb:
         r = pose.get(b.name, (0, 0, 0))
+        if b.name in SPINE:
+            # The poses below were written with "negative X = lean forward" for the spine and head;
+            # on this rig +X tips them forward (checked in side renders), so flip it here.
+            r = (-r[0], r[1], r[2])
         b.rotation_euler = Euler([math.radians(a) for a in r])
         b.keyframe_insert("rotation_euler", frame=frame)
         if b.name == "Hips":
@@ -418,7 +423,8 @@ def action(name, frames, fn, cyclic=False):
     return act
 
 S = math.sin; C = math.cos; TAU = math.tau
-# Sign guide (bones point down the limb): +X rotation swings a down-pointing limb BACKWARD; for the spine (+Z bones) +X leans BACK.
+# Sign guide (bones point down the limb): +X rotation swings a down-pointing limb BACKWARD.
+# Spine and head are written as "negative X = lean forward" (key() converts that for the rig).
 # Z rotation on arms: +Z on the left arm (X+) raises it outward... checked in previews.
 
 def legs_walk(p, amp, knee, lift):
@@ -454,10 +460,9 @@ def run(p):
     a = TAU * p
     pose["loc"] = (0, abs(S(a)) * 0.07 - 0.06, 0)
     # lean the whole upper body forward into the run; the head looks ahead
-    # (checked in renders: +X on Hips/Chest tips the body FORWARD; thighs are children of Hips)
-    pose["Hips"] = (16, 0, 8 * S(a))
-    pose["Chest"] = (10 + 3 * S(2 * a), 0, -12 * S(a))
-    pose["Head"] = (-20, 0, 5 * S(a))
+    pose["Hips"] = (-16, 0, 8 * S(a))
+    pose["Chest"] = (-10 - 3 * S(2 * a), 0, -12 * S(a))
+    pose["Head"] = (20, 0, 5 * S(a))
     # undo the hip tilt on the legs so the feet still land under the body
     for side in ("L", "R"):
         t = pose[f"Thigh.{side}"]; pose[f"Thigh.{side}"] = (t[0] - 16, t[1], t[2])
@@ -750,7 +755,8 @@ if PREVIEW:
         act = made[an]; arm_obj.animation_data.action = act
         n = int(act.frame_range[1])
         reps = max(1, 48 // n) if an in ("Walk", "Run", "Reel", "Idle") else 1
-        frames = [int(STILL)] if STILL else [f for r in range(reps) for f in range(n)]
+        SHEET = int(os.environ.get("SHEET", "0"))
+        frames = [int(STILL)] if STILL else ([round(i * (n - 1) / (SHEET - 1)) for i in range(SHEET)] if SHEET else [f for r in range(reps) for f in range(n)])
         travel = 0.0
         for f in frames:
             sc.frame_set(f)
@@ -758,7 +764,7 @@ if PREVIEW:
                 bpy.context.view_layer.update()
                 hb_ = arm_obj.matrix_world @ pb["Hand.L"].head; ht_ = arm_obj.matrix_world @ pb["Hand.L"].tail
                 marks[0].location = handle_point(TAU * f / max(1, n)); marks[1].location = hb_ + (ht_ - hb_).normalized() * 0.055
-            travel += speeds.get(an, 0) / 24.0
+            travel += 0 if SHEET else speeds.get(an, 0) / 24.0
             arm_obj.location = (0, -travel, 0)
             base = Vector((0, -travel, 1.2))
             off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else Vector((2.9, -3.7, 0.1))
@@ -766,7 +772,7 @@ if PREVIEW:
                 base = Vector((-0.05, -travel - 0.3, 1.0)); off = Vector((float(os.environ.get("CLOSE")), -1.0, 0.35))
             cam.location = base + off
             cam.rotation_euler = (base - cam.location).to_track_quat('-Z', 'Y').to_euler()
-            sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if STILL else f"{PREVIEW}/f_{fr:04d}.png"
+            sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if (STILL or SHEET) else f"{PREVIEW}/f_{fr:04d}.png"
             bpy.ops.render.render(write_still=True)
             fr += 1
         print("previewed", an, flush=True)
