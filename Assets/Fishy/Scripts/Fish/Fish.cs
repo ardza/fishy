@@ -90,6 +90,7 @@ namespace Fishy
                 bodyMat = BossLook.Apply(model, Spec.Name);
                 foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) r.updateWhenOffscreen = true;
                 FindBones(model.transform);
+                SetupBossAnim(model);
                 return true;
             }
             FisherModel.ApplyToon(model);
@@ -184,6 +185,8 @@ namespace Fishy
             // Modelled fish: the back half sways and the tail fin follows a beat later.
             if (spineBone != null) spineBone.localRotation = spineRest * Quaternion.AngleAxis(Mathf.Sin(tailT) * 14f, spineAxis);
             if (tailBone != null) tailBone.localRotation = tailRest * Quaternion.AngleAxis(Mathf.Sin(tailT - 0.9f) * 28f, tailAxis);
+
+            if (Spec.Boss) BossAnimate();
 
             if (Puppet)
             {
@@ -509,6 +512,14 @@ namespace Fishy
 
         void DeadUpdate(float dt)
         {
+            if (Spec.Boss && bossAnim != null)
+            {
+                // A boss doesn't pop: it rolls over (the Death clip), lies there, then sinks into the sand.
+                deathT += dt;
+                if (deathT > 4f) transform.position += Vector3.down * dt * 0.6f;
+                if (deathT > 9f) Destroy(gameObject);
+                return;
+            }
             timer -= dt;
             transform.localScale = Vector3.one * Mathf.Max(0f, timer / 0.35f);
             transform.position += Vector3.up * dt * 2f;

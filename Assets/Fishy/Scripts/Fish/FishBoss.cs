@@ -56,7 +56,7 @@ namespace Fishy
         /// <summary>Opens the jaw: wide while winding up a bite or roaring, snapping shut on the bite, panting after.</summary>
         void BossJaw(float dt)
         {
-            if (jawBone == null) return;
+            if (jawBone == null || bossAnim != null) return;   // the keyframed clips move the jaw
             float target = 0.08f;
             float speed = 6f;
             switch (bossMove)
@@ -97,7 +97,7 @@ namespace Fishy
             switch (bossMove)
             {
                 case BossMove.Roar:
-                    visual.localPosition = new Vector3(Mathf.Sin(Time.time * 60f) * 0.06f, 0f, 0f);
+                    if (bossAnim == null) visual.localPosition = new Vector3(Mathf.Sin(Time.time * 60f) * 0.06f, 0f, 0f);
                     if (bossT <= 0f) { visual.localPosition = Vector3.zero; Next(BossMove.Stalk, 0.6f); }
                     break;
 
@@ -122,8 +122,8 @@ namespace Fishy
                 {
                     if (target != null) FacePlayer(target, dt, 9f);
                     float w = 1f - Mathf.Clamp01(bossT / Spec.TelegraphTime);
-                    visual.localScale = new Vector3(1f + 0.1f * w, 1f + 0.1f * w, 1f - 0.2f * w);
-                    visual.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.04f * w, 0f, -0.35f * w);
+                    if (bossAnim == null) visual.localScale = new Vector3(1f + 0.1f * w, 1f + 0.1f * w, 1f - 0.2f * w);
+                    if (bossAnim == null) visual.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.04f * w, 0f, -0.35f * w);
                     if (bossT <= 0f)
                     {
                         visual.localScale = Vector3.one;
@@ -151,7 +151,7 @@ namespace Fishy
                     break;
 
                 case BossMove.SweepWind:
-                    visual.localPosition = new Vector3(Mathf.Sin(Time.time * 80f) * 0.05f, 0f, 0f);
+                    if (bossAnim == null) visual.localPosition = new Vector3(Mathf.Sin(Time.time * 80f) * 0.05f, 0f, 0f);
                     if (bossT <= 0f)
                     {
                         visual.localPosition = Vector3.zero;
@@ -171,7 +171,7 @@ namespace Fishy
                 {
                     FacePlayer(target != null ? target : transform, dt, 6f);
                     float w = 1f - Mathf.Clamp01(bossT / 0.95f);
-                    visual.localScale = new Vector3(1f + 0.15f * w, 1f - 0.3f * w, 1f + 0.1f * w);
+                    if (bossAnim == null) visual.localScale = new Vector3(1f + 0.15f * w, 1f - 0.3f * w, 1f + 0.1f * w);
                     PulseRing();
                     if (bossT <= 0f)
                     {
@@ -200,13 +200,14 @@ namespace Fishy
                         Sfx.At(Sfx.S.Thud, transform.position, 1f, 0.45f);
                         Sfx.At(Sfx.S.BigSplash, transform.position, 0.7f, 0.5f);
                         GameInput.Rumble(1f, 0.8f, 0.4f);
+                        slamPending = true;
                         Next(BossMove.Recover, 1.8f);
                     }
                     break;
 
                 case BossMove.Recover:
                     // The opening: it pants and doesn't turn.
-                    visual.localScale = Vector3.one * (1f + Mathf.Sin(Time.time * 10f) * 0.03f);
+                    if (bossAnim == null) visual.localScale = Vector3.one * (1f + Mathf.Sin(Time.time * 10f) * 0.03f);
                     if (bossT <= 0f) { visual.localScale = Vector3.one; Next(BossMove.Stalk, Random.Range(0.5f, 1.1f) / k); }
                     break;
 
@@ -220,6 +221,8 @@ namespace Fishy
         {
             bossMove = m;
             bossT = t;
+            bossDur = Mathf.Max(0.01f, t);
+            if (m == BossMove.Recover && slamPending) { slamT = 0f; slamPending = false; }
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
@@ -326,5 +329,62 @@ namespace Fishy
         }
 
         void OnDestroyBoss() => ClearRing();
+
+        // ---------- keyframed animation (clips made in Blender by Tools/Blender/boss_mawgrim.py) ----------
+
+        FisherAnimator bossAnim;
+        float bossDur = 1f, slamT = 99f, deathT, animClock;
+        bool slamPending;
+
+        void SetupBossAnim(GameObject model)
+        {
+            var clips = new System.Collections.Generic.List<AnimationClip>();
+            foreach (var c in Resources.LoadAll<AnimationClip>("Fish/Fish_" + Spec.Name.Replace(" ", "")))
+                if (!c.name.StartsWith("__preview__")) clips.Add(c);
+            if (clips.Count == 0) return;
+            var animator = model.GetComponent<Animator>();
+            if (animator == null) animator = model.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            bossAnim = model.AddComponent<FisherAnimator>();
+            bossAnim.FadeTime = 0.12f;
+            bossAnim.Init(animator, clips.ToArray(), null);
+        }
+
+        /// <summary>Picks the clip for what the boss is doing right now, and how far through it is.</summary>
+        void BossAnimate()
+        {
+            if (bossAnim == null || !bossAnim.Ready) return;
+            animClock += Time.deltaTime;
+            float progress = 1f - Mathf.Clamp01(bossT / bossDur);
+            string clip; float t; bool loop = false;
+            if (Current == State.Dead) { clip = "Death"; t = Mathf.Clamp01(deathT / 2f); }
+            else if (Current != State.Land) { clip = "Swim"; t = animClock / bossAnim.Length("Swim") * (Current == State.Hooked ? 1.6f : 1f); loop = true; }
+            else
+            {
+                slamT += Time.deltaTime;
+                switch (bossMove)
+                {
+                    case BossMove.Roar: clip = "Roar"; t = progress; break;
+                    case BossMove.BiteWind: clip = "BiteWind"; t = progress; break;
+                    case BossMove.Bite: clip = "Bite"; t = progress; break;
+                    case BossMove.SweepWind: clip = "SweepWind"; t = progress; break;
+                    case BossMove.Sweep: clip = "Sweep"; t = progress; break;
+                    case BossMove.LeapWind: clip = "LeapWind"; t = progress; break;
+                    case BossMove.Leap: clip = "Leap"; t = progress; break;
+                    case BossMove.Stagger: clip = "Stagger"; t = progress; break;
+                    case BossMove.Recover:
+                        if (slamT < 0.8f) { clip = "Slam"; t = slamT / 0.8f; }
+                        else { clip = "Recover"; t = animClock / bossAnim.Length("Recover"); loop = true; }
+                        break;
+                    default:
+                        bool moving = new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).sqrMagnitude > 0.5f;
+                        clip = moving ? "Stalk" : "Idle";
+                        t = animClock / bossAnim.Length(clip) * (bossPhase == 3 ? 1.4f : 1f);
+                        loop = true;
+                        break;
+                }
+            }
+            if (bossAnim.Has(clip)) bossAnim.Base(clip, t, loop);
+        }
     }
 }

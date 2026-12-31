@@ -189,19 +189,35 @@ def build():
     sc.collection.objects.link(ao)
     bpy.context.view_layer.objects.active = ao
     bpy.ops.object.mode_set(mode='EDIT')
-    b0 = ad.edit_bones.new("Body"); b0.head = (0, -0.1 * L, 0); b0.tail = (0, 0.1 * L, 0)
-    b1 = ad.edit_bones.new("Spine"); b1.head = (0, 0.1 * L, 0); b1.tail = (0, 0.33 * L, 0); b1.parent = b0
-    b2 = ad.edit_bones.new("Tail"); b2.head = (0, 0.33 * L, 0); b2.tail = (0, 0.6 * L, 0); b2.parent = b1
-    hinge = Y(0.27)
-    b3 = ad.edit_bones.new("Jaw"); b3.head = (0, hinge, mouth_z(0.27)); b3.tail = (0, Y(0.02), mouth_z(0.05) - 0.01 * L); b3.parent = b0
+    # A full skeleton for keyframed animation: Body (root, the chest), Head and Jaw forward,
+    # a four-bone spine/tail chain back, the tail fin, and the two pectoral fins.
+    # (Spine and Tail keep the regular fish's names, so the game's swim code still finds them.)
+    def bone(name, a, b, parent=None):
+        e = ad.edit_bones.new(name); e.head = a; e.tail = b
+        if parent: e.parent = ad.edit_bones[parent]
+        return e
+    bone("Body", (0, Y(0.32), 0), (0, Y(0.46), 0))
+    bone("Head", (0, Y(0.32), 0), (0, Y(0.08), 0.02 * L), "Body")
+    bone("Jaw", (0, Y(0.27), mouth_z(0.27)), (0, Y(0.02), mouth_z(0.05) - 0.01 * L), "Head")
+    bone("Spine", (0, Y(0.46), 0), (0, Y(0.61), 0), "Body")
+    bone("Spine2", (0, Y(0.61), 0), (0, Y(0.76), 0), "Spine")
+    bone("Tail", (0, Y(0.76), 0), (0, Y(0.9), 0), "Spine2")
+    bone("Tail2", (0, Y(0.9), 0), (0, Y(1.0) + 0.22 * L, 0), "Tail")
+    for side, nm in ((1, "FinL"), (-1, "FinR")):
+        bone(nm, (side * W(0.29) * 0.8, Y(0.29), -H(0.29) * 0.55), (side * W(0.29) * 0.8, Y(0.29) + 0.11 * L, -H(0.29) * 0.6), "Body")
     bpy.ops.object.mode_set(mode='OBJECT')
-    G = ["Body", "Spine", "Tail", "Jaw"]
+    G = ["Body", "Head", "Jaw", "Spine", "Spine2", "Tail", "Tail2", "FinL", "FinR"]
 
     bm = bmesh.new(); dl = bm.verts.layers.deform.verify(); uvl = bm.loops.layers.uv.verify()
+    CHAIN = [("Head", 0.16), ("Body", 0.38), ("Spine", 0.54), ("Spine2", 0.69), ("Tail", 0.84), ("Tail2", 0.99)]
     def wbody(y):
-        s = (y / L) + 0.5
-        k1 = sstep(0.45, 0.62, s); k2 = sstep(0.72, 0.84, s)
-        return {"Body": 1 - k1, "Spine": k1 * (1 - k2), "Tail": k2}
+        """Smooth skin weights along the chain: each part of the body follows the bones either side of it."""
+        s = (y + 0.5 * L) / (0.82 * L)
+        if s <= CHAIN[0][1]: return {CHAIN[0][0]: 1.0}
+        if s >= CHAIN[-1][1]: return {CHAIN[-1][0]: 1.0}
+        for (na, sa), (nb, sb) in zip(CHAIN, CHAIN[1:]):
+            if sa <= s <= sb:
+                t = sstep(sa, sb, s); return {na: 1 - t, nb: t}
     def weigh(verts, wfn):
         for v in verts:
             for g, w in wfn(v.co).items():
@@ -314,7 +330,7 @@ def build():
 
     # --- teeth: big fangs along the lower jaw, a row along the upper jaw, needles on the roof of the mouth
     r = np.random.default_rng(21)
-    jw = lambda co: {"Jaw": 1.0}; bw = lambda co: {"Body": 1.0}
+    jw = lambda co: {"Jaw": 1.0}; bw = lambda co: {"Head": 1.0}
     for side in (1, -1):
         # lower jaw: two rows of jagged fangs, every one a different size, some snapped off
         for row_, inset in ((0, 0.88), (1, 0.62)):
@@ -517,7 +533,7 @@ def build():
         return allv
 
     import random as _rnd; global TORN; TORN = _rnd.Random(17)
-    tw = lambda co: {"Tail": 1.0}
+    tw = lambda co: {"Tail2": 1.0}
     def topz(s): return H(s) * 0.92
     def botz(s): return -H(s) * 0.92
     # tail: a big forked caudal fin
@@ -537,7 +553,7 @@ def build():
         sp_ = 0.29
         base = Vector((side * W(sp_) * 0.8, Y(sp_), -H(sp_) * 0.55))
         fin(base, base + Vector((0, 0.035 * L, 0.012 * L)),
-            lambda t, b=base: (b.x, b.y + 0.1 * L + 0.03 * L * t, b.z - 0.035 * L - 0.01 * L * t), 9, bw,
+            lambda t, b=base: (b.x, b.y + 0.1 * L + 0.03 * L * t, b.z - 0.035 * L - 0.01 * L * t), 9, (lambda co: {"FinL": 1.0}) if side > 0 else (lambda co: {"FinR": 1.0}),
             tilt=(base, Matrix.Rotation(math.radians(-50 * side), 3, 'Y')))
         sv_ = 0.55
         base = Vector((side * W(sv_) * 0.45, Y(sv_), -H(sv_) * 0.85))
@@ -555,6 +571,199 @@ def build():
     md = mo.modifiers.new("Skeleton", 'ARMATURE'); md.object = ao
     print("MESH", len(me.vertices), "verts", len(me.polygons), "faces")
     return ao, mo
+
+
+# ---------------------------------------------------------------- animation
+# Every move the boss makes, keyframed. Poses are written as turns about the WORLD axes at rest
+# (X = pitch: + lifts the front up; Z = yaw: + turns toward +X; Y = roll), converted to each bone's own axes,
+# so they read the same whatever way a bone points. 30 fps.
+FPS = 30
+def make_actions(ao):
+    from mathutils import Quaternion
+    bones = ao.data.bones
+    for pb in ao.pose.bones: pb.rotation_mode = 'QUATERNION'
+    def q_for(bname, turns):
+        rest = bones[bname].matrix_local.to_3x3()
+        q = Quaternion()
+        forward = bones[bname].vector.y < 0   # Head and Jaw point forward
+        for axis, deg in turns:
+            w = Vector({"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[axis])
+            # pitch: + always lifts the bone's far end. For bones pointing back that's a + turn about X,
+            # for bones pointing forward (head, jaw) it's the opposite turn. So jaw -40 = open wide.
+            if axis == "x" and forward: deg = -deg
+            q = Quaternion((rest.inverted() @ w).normalized(), math.radians(deg)) @ q
+        return q
+    actions = {}
+    def act(name, frames, pose_fn, loop):
+        a = bpy.data.actions.new(name); a.use_fake_user = True
+        ao.animation_data_create(); ao.animation_data.action = a
+        for f in range(0, frames + 1):
+            t = f / frames
+            pose = pose_fn(t)
+            for pb in ao.pose.bones:
+                turns = pose.get(pb.name, [])
+                pb.rotation_quaternion = q_for(pb.name, turns) if turns else Quaternion()
+                pb.keyframe_insert("rotation_quaternion", frame=f + 1)
+                if pb.name == "Body":
+                    pb.location = pose.get("lift", (0, 0, 0))
+                    pb.keyframe_insert("location", frame=f + 1)
+        for fc in a.fcurves:
+            for kp in fc.keyframe_points: kp.interpolation = 'BEZIER'
+        actions[name] = a
+    S, C, P = math.sin, math.cos, math.pi
+    def ease(t): return t * t * (3 - 2 * t)
+    def env(t, a, b): return max(0.0, min(1.0, (t - a) / (b - a))) if b > a else (1.0 if t >= a else 0.0)
+    def wave(t, amp, freq=1.0, lag=0.0):
+        return [("z", amp[i] * S(2 * P * (t * freq) - lag * i)) for i in range(len(amp))]
+    chain = ["Head", "Spine", "Spine2", "Tail", "Tail2"]
+    def s_wave(t, amps, lag, freq=1.0, extra=None):
+        d = {}
+        for i, b in enumerate(chain):
+            sign = -1 if b == "Head" else 1
+            d[b] = [("z", sign * amps[i] * S(2 * P * t * freq - lag * i))] + (extra.get(b, []) if extra else [])
+        return d
+    def fins(t, amp, freq=1.0):
+        return {"FinL": [("y", amp * S(2 * P * t * freq)), ("z", -amp * 0.5)], "FinR": [("y", -amp * S(2 * P * t * freq)), ("z", amp * 0.5)]}
+
+    # Idle: heavy breathing, a slow sway, the jaw working, fins fanning.
+    def idle(t):
+        d = s_wave(t, [3, 2, 4, 8, 12], 0.9)
+        d["Jaw"] = [("x", -(5 + 4 * S(2 * P * t)))]
+        d["Head"].append(("x", 2 * S(2 * P * t)))
+        d.update(fins(t, 18, 2))
+        d["lift"] = (0, 0, 0.01 * L * S(2 * P * t))
+        return d
+    act("Idle", 60, idle, True)
+
+    # Stalk: drags itself along the sand with a big S-wave through its whole body.
+    def stalk(t):
+        d = s_wave(t, [7, 9, 14, 20, 28], 1.1)
+        d["Jaw"] = [("x", -8)]
+        d.update(fins(t, 30, 1))
+        d["lift"] = (0, 0, 0.012 * L * abs(S(2 * P * t)))
+        return d
+    act("Stalk", 36, stalk, True)
+
+    # Swim: for the water and on the line: a quick tail beat.
+    def swim(t):
+        d = s_wave(t, [2, 4, 9, 18, 26], 1.3, 1.0)
+        d.update(fins(t, 20, 1))
+        d["Jaw"] = [("x", -4)]
+        return d
+    act("Swim", 24, swim, True)
+
+    # Roar: rears its head, the jaw gapes open, the whole body shudders, the tail lashes.
+    def roar(t):
+        up = ease(env(t, 0.0, 0.25)) * (1 - ease(env(t, 0.82, 1.0)))
+        shake = S(t * 2 * P * 14) * up
+        d = {"Head": [("x", 28 * up), ("z", 4 * shake)], "Jaw": [("x", -42 * up - 3 * shake)],
+             "Spine": [("x", -6 * up), ("z", -3 * shake)], "Spine2": [("x", -4 * up)],
+             "Tail": [("x", 14 * up), ("z", 12 * S(t * 2 * P * 3) * up)], "Tail2": [("x", 18 * up), ("z", 20 * S(t * 2 * P * 3 - 1) * up)]}
+        d.update(fins(t * 6, 35 * up))
+        d["lift"] = (0, 0, 0.04 * L * up)
+        return d
+    act("Roar", 60, roar, False)
+
+    # BiteWind: coils back, lifts its head, the jaw stretches wide. Holds at the end.
+    def bitewind(t):
+        k = ease(t)
+        tremble = S(t * 2 * P * 10) * k
+        d = {"Head": [("x", 16 * k), ("z", 1.5 * tremble)], "Jaw": [("x", -46 * k)], "Body": [("x", 4 * k)],
+             "Spine": [("x", -5 * k), ("z", 6 * k)], "Spine2": [("z", -10 * k)], "Tail": [("z", 16 * k)], "Tail2": [("z", -22 * k)]}
+        d.update(fins(0.25, 40 * k))
+        d["lift"] = (0, 0.05 * L * k, 0.02 * L * k)
+        return d
+    act("BiteWind", 24, bitewind, False)
+
+    # Bite: the head drives forward and down and the jaw slams shut (closed by 30%), with a recoil.
+    def bite(t):
+        drive = ease(env(t, 0.0, 0.2)); back = ease(env(t, 0.45, 1.0))
+        shut = ease(env(t, 0.0, 0.3))
+        head = 16 - 30 * drive + 14 * back
+        d = {"Head": [("x", head)], "Jaw": [("x", -46 * (1 - shut) - 6 * back)], "Body": [("x", -6 * drive * (1 - back))],
+             "Spine": [("x", 5 * drive * (1 - back))], "Tail": [("z", 10 * S(t * P * 2))], "Tail2": [("z", -18 * S(t * P * 2 - 0.6))]}
+        d["lift"] = (0, -0.06 * L * drive * (1 - back), 0)
+        return d
+    act("Bite", 18, bite, False)
+
+    # SweepWind: curls into a C, tail cocked to one side.
+    def sweepwind(t):
+        k = ease(t)
+        d = {"Head": [("z", -26 * k)], "Spine": [("z", 14 * k)], "Spine2": [("z", 20 * k)], "Tail": [("z", 26 * k)], "Tail2": [("z", 30 * k)], "Jaw": [("x", -14 * k)]}
+        return d
+    act("SweepWind", 18, sweepwind, False)
+
+    # Sweep: whips the whole tail around the other way (the body spins in the game as well).
+    def sweep(t):
+        k = ease(env(t, 0.0, 0.45)); back = ease(env(t, 0.6, 1.0))
+        swing = 1 - 2 * k
+        d = {"Head": [("z", -26 * swing * (1 - back))], "Spine": [("z", 14 * swing * (1 - back))], "Spine2": [("z", 20 * swing * (1 - back))],
+             "Tail": [("z", 30 * swing * (1 - back))], "Tail2": [("z", 40 * swing * (1 - back) - 15 * S(t * 2 * P * 2) * (1 - back))], "Jaw": [("x", -14)]}
+        return d
+    act("Sweep", 15, sweep, False)
+
+    # LeapWind: crouches low and arches, the tail curling under to spring.
+    def leapwind(t):
+        k = ease(t)
+        d = {"Head": [("x", -14 * k)], "Jaw": [("x", -18 * k)], "Spine": [("x", 10 * k)], "Spine2": [("x", 14 * k)],
+             "Tail": [("x", -18 * k)], "Tail2": [("x", -26 * k)]}
+        d.update(fins(0.75, 30 * k))
+        d["lift"] = (0, 0, -0.05 * L * k)
+        return d
+    act("LeapWind", 28, leapwind, False)
+
+    # Leap: airborne, bent like a bow, jaws open, fins spread.
+    def leap(t):
+        k = ease(env(t, 0, 0.3))
+        flop = S(t * 2 * P * 1.5)
+        d = {"Head": [("x", 18 * k - 8 * env(t, 0.6, 1.0))], "Jaw": [("x", -36 * k)], "Spine": [("x", -6 * k)], "Spine2": [("x", -8 * k)],
+             "Tail": [("x", 20 * k), ("z", 8 * flop)], "Tail2": [("x", 26 * k), ("z", 14 * flop)]}
+        d.update(fins(0.25, 45 * k))
+        return d
+    act("Leap", 30, leap, False)
+
+    # Slam: crashes down: everything squashes into the sand, then the head comes up snarling.
+    def slam(t):
+        hit = 1 - ease(env(t, 0.0, 0.5))
+        d = {"Head": [("x", -22 * hit + 6 * env(t, 0.5, 1.0))], "Jaw": [("x", -30 * hit - 8)], "Spine": [("x", 8 * hit)],
+             "Tail": [("x", -20 * hit), ("z", 10 * S(t * 2 * P * 2) * hit)], "Tail2": [("x", -26 * hit)]}
+        d.update(fins(0.75, 40 * hit))
+        d["lift"] = (0, 0, -0.06 * L * hit)
+        return d
+    act("Slam", 24, slam, False)
+
+    # Recover: the opening. Head low, panting hard, the jaw hanging open, the tail twitching.
+    def recover(t):
+        p = S(2 * P * t * 2)
+        d = {"Head": [("x", -10 + 3 * p)], "Jaw": [("x", -22 - 10 * p)], "Spine": [("x", 2 * p)],
+             "Tail": [("z", 5 * S(2 * P * t))], "Tail2": [("z", 9 * S(2 * P * t - 1))]}
+        d.update(fins(t, 8, 2))
+        d["lift"] = (0, 0, -0.015 * L + 0.012 * L * p)
+        return d
+    act("Recover", 40, recover, True)
+
+    # Stagger: its head is knocked aside and it reels, wobbling back.
+    def stagger(t):
+        k = math.exp(-t * 3.5) * C(t * 2 * P * 2.5)
+        d = {"Head": [("z", 34 * k), ("y", 22 * k), ("x", -8 * abs(k))], "Jaw": [("x", -30 + 10 * t)], "Body": [("y", 16 * k)],
+             "Spine": [("z", -16 * k)], "Spine2": [("z", -12 * k)], "Tail": [("z", 22 * k)], "Tail2": [("z", 28 * k)]}
+        d.update(fins(t * 3, 30 * abs(k)))
+        return d
+    act("Stagger", 40, stagger, False)
+
+    # Death: rolls onto its side, the jaw falls slack, a last few twitches.
+    def death(t):
+        roll = ease(env(t, 0.0, 0.45))
+        tw = S(t * 2 * P * 5) * (1 - env(t, 0.4, 0.9))
+        d = {"Body": [("y", 95 * roll)], "Head": [("x", -10 * roll), ("z", 6 * tw)], "Jaw": [("x", -36 * roll)],
+             "Spine": [("z", 6 * tw)], "Tail": [("z", 14 * tw)], "Tail2": [("z", 20 * tw)]}
+        d.update(fins(t * 4, 20 * (1 - roll)))
+        d["lift"] = (0, 0, -0.06 * L * roll)
+        return d
+    act("Death", 60, death, False)
+
+    ao.animation_data.action = actions["Idle"]
+    return actions
 
 def hook_textures_for_preview():
     """So the Blender renders show the same look as the game: textures and the same material values."""
@@ -584,17 +793,20 @@ def hook_textures_for_preview():
 if MODE == "export":
     body_textures(); fin_textures()
     ao, mo = build()
+    make_actions(ao)
     for o in bpy.data.objects: o.select_set(True)
     bpy.context.view_layer.objects.active = ao
     path = os.path.join(OUT, "Fish_Mawgrim.fbx")
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'ARMATURE', 'MESH'}, add_leaf_bones=False,
-                             bake_anim=False, axis_forward='-Z', axis_up='Y', apply_scale_options='FBX_SCALE_ALL',
+                             bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_force_startend_keying=True,
+                             bake_anim_simplify_factor=0.0, axis_forward='-Z', axis_up='Y', apply_scale_options='FBX_SCALE_ALL',
                              primary_bone_axis='Y', secondary_bone_axis='X', armature_nodetype='NULL', path_mode='STRIP')
     print("EXPORTED", path)
 else:
     os.makedirs(OUT, exist_ok=True)
     ao, mo = build()
     hook_textures_for_preview()
+    ACTS = make_actions(ao) if MODE == "anim" else None
     sc = bpy.context.scene
     for pb in ao.pose.bones: pb.rotation_mode = 'XYZ'
     ao.location = (0, 0, H(0.48) * 1.05)
@@ -636,6 +848,27 @@ else:
         "head": ((2.1 * k, -3.4 * k, 1.15 * k), (0.0, -1.55 * k, 0.5 * k), 40, 24),
         "front": ((-1.6 * k, -5.0 * k, 0.55 * k), (0.0, -1.4 * k, 0.7 * k), 30, 30),
     }
+    if MODE == "anim":
+        sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in os.environ.get("RES", "960x540").split("x"))
+        loc, aim = Vector((4.4 * k, -5.2 * k, 2.6 * k)), Vector((0.0, -0.6 * k, 0.45 * k))
+        cam.location = loc; cam.data.lens = 26
+        cam.rotation_euler = (aim - loc).to_track_quat('-Z', 'Y').to_euler()
+        want = os.environ.get("ACTIONS")
+        for name, a in ACTS.items():
+            if want and name not in want.split(","): continue
+            ao.animation_data.action = a
+            f0, f1 = (int(x) for x in a.frame_range)
+            if os.environ.get("REST"):   # diagnose: the rest pose, no animation
+                ao.animation_data.action = None
+                for pb in ao.pose.bones: pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
+                f1 = f0
+            os.makedirs(f"{OUT}/{name}", exist_ok=True)
+            step = int(os.environ.get("FSTEP", "1"))
+            for f in range(f0, f1 + 1, step):
+                sc.frame_set(f)
+                sc.render.filepath = f"{OUT}/{name}/f_{f:04d}.png"; bpy.ops.render.render(write_still=True)
+            print("ACTION", name, f1 - f0 + 1)
+        raise SystemExit
     only = os.environ.get("SHOT")
     for name, (loc, aim, lens, jaw_open) in shots.items():
         if only and name not in only.split(","): continue
