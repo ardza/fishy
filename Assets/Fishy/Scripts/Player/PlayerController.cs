@@ -64,6 +64,7 @@ namespace Fishy
             pupilBase = new Vector3[Rig.Pupils.Length];
             for (int i = 0; i < Rig.Pupils.Length; i++) pupilBase[i] = Rig.Pupils[i].localPosition;
             if (Combat != null) Combat.SetWeapon(kind);
+            GameInput.SetLightBar(FisherBuilder.CoatColor(kind));
             ApplyMode();
         }
 

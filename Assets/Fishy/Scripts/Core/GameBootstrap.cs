@@ -30,6 +30,8 @@ namespace Fishy
             hud.Player = player;
         }
 
+        void OnDisable() => GameInput.StopRumble();
+
         // ---------- world ----------
 
         void BuildWorld()

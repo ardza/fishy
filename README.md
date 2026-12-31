@@ -15,26 +15,27 @@ The game builds itself when you press Play. To stop it building in a scene, add 
 
 ## Controls
 
-| Action | Keyboard and mouse | Gamepad |
-| --- | --- | --- |
-| Move / camera | WASD / mouse | Left / right stick |
-| Swap rod and weapon | Q | Y |
-| Pick a fisher | 1, 2, 3 | - |
-| **Rod mode** | | |
-| Aim | Hold right mouse | Hold LT |
-| Charge and cast | Hold, then release left mouse | Hold, then release RT |
-| Strike when the bobber dunks | Left mouse | RT |
-| Reel | Hold left mouse | Hold RT |
-| Fight the pull | A / D (steer against it) | Left stick |
-| Yank a tired fish | Space | A |
-| **Fight mode** | | |
-| Light attack | Left mouse | RB |
-| Heavy attack | Hold left mouse | RT |
-| Block | Right mouse | LB |
-| Dodge roll | Space | B |
-| Eat a snack (heal) | F | X |
+| Action | Keyboard and mouse | PS5 controller | Xbox controller |
+| --- | --- | --- | --- |
+| Move / camera | WASD / mouse | Left / right stick | Left / right stick |
+| Swap rod and weapon | Q | Triangle | Y |
+| Pick a fisher | 1, 2, 3 | - | - |
+| **Rod mode** | | | |
+| Aim | Hold right mouse | Hold L1 / L2 | Hold LB / LT |
+| Charge and cast | Hold, then release left mouse | Hold, then release R2 | Hold, then release RT |
+| Strike when the bobber dunks | Left mouse | R2 | RT |
+| Reel | Hold left mouse | Hold R2 | Hold RT |
+| Fight the pull | A / D (steer against it) | Left stick | Left stick |
+| Yank a tired fish | Space | Cross | A |
+| **Fight mode** | | | |
+| Light attack | Left mouse | R1 | RB |
+| Heavy attack | Hold left mouse | R2 | RT |
+| Block | Right mouse | L1 | LB |
+| Dodge roll | Space | Circle (or Cross) | B (or A) |
+| Eat a snack (heal) | F | Square | X |
+| Show controls | H | Create | View |
 
-Gamepads work when the project uses the new Input System, which the Universal 3D template does by default.
+**PS5 DualSense:** plug it in with USB or pair it over Bluetooth. On-screen prompts switch to PlayStation buttons as soon as you touch it, the controller rumbles on bites, line tension and hits, and the light bar glows your fisher's coat colour. Controllers need the new Input System, which the Universal 3D template uses by default.
 
 ## How a catch works
 

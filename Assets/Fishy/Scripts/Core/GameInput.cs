@@ -90,6 +90,122 @@ namespace Fishy
             }
         }
 
+        // ---------- controller type, prompts, rumble, light bar ----------
+
+        public enum Device { KeyboardMouse, Xbox, PlayStation }
+
+        /// <summary>What the player last touched, so prompts show the right buttons.</summary>
+        public static Device Current { get; private set; } = Device.KeyboardMouse;
+
+        static float rumbleUntil;
+        static bool rumbling;
+
+        /// <summary>Call once per frame (the HUD does).</summary>
+        public static void Tick()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var g = Gamepad.current;
+            if (g != null && PadActive(g))
+                Current = g is UnityEngine.InputSystem.DualShock.DualShockGamepad ? Device.PlayStation : Device.Xbox;
+            var k = Keyboard.current;
+            var m = Mouse.current;
+            if ((k != null && k.anyKey.wasPressedThisFrame) ||
+                (m != null && (m.leftButton.wasPressedThisFrame || m.delta.ReadValue().sqrMagnitude > 4f)))
+                Current = Device.KeyboardMouse;
+#endif
+            if (rumbling && Time.unscaledTime >= rumbleUntil) StopRumble();
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static bool PadActive(Gamepad g)
+        {
+            return g.leftStick.ReadValue().sqrMagnitude > 0.1f || g.rightStick.ReadValue().sqrMagnitude > 0.1f ||
+                   g.buttonSouth.isPressed || g.buttonEast.isPressed || g.buttonWest.isPressed || g.buttonNorth.isPressed ||
+                   g.leftShoulder.isPressed || g.rightShoulder.isPressed || g.leftTrigger.isPressed || g.rightTrigger.isPressed;
+        }
+#endif
+
+        /// <summary>Shakes the controller (PS5 DualSense, Xbox and most gamepads) for a moment.</summary>
+        public static void Rumble(float low, float high, float seconds)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var g = Gamepad.current;
+            if (g == null) return;
+            g.SetMotorSpeeds(Mathf.Clamp01(low), Mathf.Clamp01(high));
+            rumbling = true;
+            rumbleUntil = Mathf.Max(rumbleUntil, Time.unscaledTime + seconds);
+#endif
+        }
+
+        public static void StopRumble()
+        {
+            rumbling = false;
+            rumbleUntil = 0f;
+#if ENABLE_INPUT_SYSTEM
+            var g = Gamepad.current;
+            if (g != null) g.SetMotorSpeeds(0f, 0f);
+#endif
+        }
+
+        /// <summary>Sets a PlayStation controller's light bar (does nothing on other pads).</summary>
+        public static void SetLightBar(Color c)
+        {
+#if ENABLE_INPUT_SYSTEM
+            foreach (var g in Gamepad.all)
+                if (g is UnityEngine.InputSystem.DualShock.DualShockGamepad ds) ds.SetLightBarColor(c);
+#endif
+        }
+
+        /// <summary>The button name to show for an action on the device in use.</summary>
+        public static string Label(string action)
+        {
+            switch (Current)
+            {
+                case Device.PlayStation:
+                    switch (action)
+                    {
+                        case "cast": case "strike": case "reel": case "heavy": return "R2";
+                        case "light": return "R1";
+                        case "aim": case "block": return "L1";
+                        case "dodge": return "Circle";
+                        case "yank": return "Cross";
+                        case "swap": return "Triangle";
+                        case "snack": return "Square";
+                        case "steer": return "left stick";
+                        case "help": return "Create";
+                    }
+                    break;
+                case Device.Xbox:
+                    switch (action)
+                    {
+                        case "cast": case "strike": case "reel": case "heavy": return "RT";
+                        case "light": return "RB";
+                        case "aim": case "block": return "LB";
+                        case "dodge": return "B";
+                        case "yank": return "A";
+                        case "swap": return "Y";
+                        case "snack": return "X";
+                        case "steer": return "left stick";
+                        case "help": return "View";
+                    }
+                    break;
+            }
+            switch (action)
+            {
+                case "cast": case "strike": return "Click";
+                case "reel": return "Hold click";
+                case "light": return "Click";
+                case "heavy": return "Hold click";
+                case "aim": case "block": return "Right mouse";
+                case "dodge": case "yank": return "Space";
+                case "swap": return "Q";
+                case "snack": return "F";
+                case "steer": return "A / D";
+                case "help": return "H";
+            }
+            return action;
+        }
+
         enum PadButton { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, Select }
 
         static bool KeyDown(KeyCode key)

@@ -82,6 +82,7 @@ namespace Fishy
                     {
                         TrySpend(cost);
                         GameState.Say("Blocked!", Toon.Steel);
+                        GameInput.Rumble(0.3f, 0.5f, 0.12f);
                         return false;
                     }
                     TrySpend(cost);
@@ -91,6 +92,7 @@ namespace Fishy
             }
             Health = Mathf.Max(0f, Health - damage);
             LastHitTime = Time.time;
+            GameInput.Rumble(0.9f, 0.6f, 0.3f);
             if (IsDead)
             {
                 GameState.Say("You got eaten. Back to the beach...", Toon.Red);

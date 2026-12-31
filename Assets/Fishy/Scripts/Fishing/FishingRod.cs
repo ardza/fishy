@@ -89,7 +89,7 @@ namespace Fishy
             switch (Current)
             {
                 case State.Idle:
-                    if (GameInput.PrimaryDown && Cursor.lockState == CursorLockMode.Locked)
+                    if (GameInput.PrimaryDown && (Cursor.lockState == CursorLockMode.Locked || GameInput.Current != GameInput.Device.KeyboardMouse))
                     {
                         Current = State.Charging;
                         Charge = 0f;
@@ -187,6 +187,7 @@ namespace Fishy
         public void OnNibble()
         {
             if (bobber != null) bobber.Nibble();
+            GameInput.Rumble(0.1f, 0.35f, 0.08f);
         }
 
         public void OnBite(Fish f)
@@ -195,6 +196,7 @@ namespace Fishy
             Current = State.Bite;
             BiteTimer = 0f;
             if (bobber != null) bobber.Dunk();
+            GameInput.Rumble(0.4f, 0.9f, 0.3f);
         }
 
         // ---------- the fight on the line ----------
@@ -205,6 +207,7 @@ namespace Fishy
             ClaimedBy = null;
             if (Hooked == null) { Cancel(null); return; }
             Hooked.Hook();
+            GameInput.Rumble(0.6f, 0.6f, 0.2f);
             if (perfect)
             {
                 Hooked.Stamina *= 0.7f;
@@ -257,6 +260,8 @@ namespace Fishy
             if (Countering) dT -= 0.6f;
             if (wrongWay) dT += 0.4f;
             Tension = Mathf.Clamp(Tension + dT * dt, 0f, 1.05f);
+            // The controller hums harder as the line tightens.
+            GameInput.Rumble(Tension * 0.3f, Tension * Tension * 0.35f, 0.1f);
 
             // Wear the fish down. Fastest in the green and while steering against it.
             bool green = Tension >= GreenMin && Tension <= GreenMax;
@@ -268,6 +273,7 @@ namespace Fishy
                 var f = Hooked;
                 Hooked = null;
                 f.Escape();
+                GameInput.Rumble(1f, 1f, 0.35f);
                 Cancel("SNAP! The line broke.");
                 return;
             }
@@ -339,6 +345,7 @@ namespace Fishy
             var f = Hooked;
             Hooked = null;
             f.Yank(land);
+            GameInput.Rumble(0.8f, 0.4f, 0.25f);
             DestroyBobber();
             Current = State.Recover;
             timer = 0.5f;

@@ -23,6 +23,7 @@ namespace Fishy
 
         void Update()
         {
+            GameInput.Tick();
             if (GameInput.HelpDown) showHelp = !showHelp;
             if (showHelp && Time.time > helpAutoHideAt && helpAutoHideAt > 0f)
             {
@@ -64,7 +65,8 @@ namespace Fishy
             GUI.Label(new Rect(bx, y + 56 * s, 400 * s, 30 * s),
                 $"The {Player.Kind}  ·  Snacks ×{stats.Snacks}", small);
 
-            string mode = Player.Mode == PlayerMode.Rod ? "ROD   [Q] swap" : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + "   [Q] swap";
+            string swap = $"   [{GameInput.Label("swap")}] swap";
+            string mode = Player.Mode == PlayerMode.Rod ? "ROD" + swap : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + swap;
             Chip(new Rect(x, y + 92 * s, 360 * s, 34 * s), mode, Player.Mode == PlayerMode.Rod ? Color.white : coat);
 
             // ---- Top right: catch score
@@ -129,7 +131,7 @@ namespace Fishy
             }
 
             // ---- Click to play / help
-            if (Cursor.lockState != CursorLockMode.Locked)
+            if (Cursor.lockState != CursorLockMode.Locked && GameInput.Current == GameInput.Device.KeyboardMouse)
                 Chip(new Rect(Screen.width / 2f - 200 * s, Screen.height - 140 * s, 400 * s, 44 * s), "Click to play   ·   H for controls", Color.white);
             if (showHelp) Help(s);
         }
@@ -149,7 +151,7 @@ namespace Fishy
                     break;
                 case FishingRod.State.Waiting:
                     Chip(new Rect(cx - 210 * s, cy, 420 * s, 40 * s),
-                        rod.ClaimedBy != null ? "Something's nibbling... wait for it" : "Waiting for a bite...  (click to reel in)", Color.white);
+                        rod.ClaimedBy != null ? "Something's nibbling... wait for it" : $"Waiting for a bite...  ({GameInput.Label("strike")} to reel in)", Color.white);
                     break;
                 case FishingRod.State.Bite:
                 {
@@ -159,6 +161,7 @@ namespace Fishy
                     GUI.matrix = Matrix4x4.TRS(new Vector3(cx, cy, 0), Quaternion.identity, Vector3.one * pulse) * Matrix4x4.TRS(new Vector3(-cx, -cy, 0), Quaternion.identity, Vector3.one);
                     GUI.Label(new Rect(cx - 300 * s, cy - 50 * s, 600 * s, 100 * s), "!! STRIKE !!", st);
                     GUI.matrix = Matrix4x4.identity;
+                    Chip(new Rect(cx - 90 * s, cy + 56 * s, 180 * s, 36 * s), GameInput.Label("strike"), Toon.Yellow);
                     break;
                 }
                 case FishingRod.State.Reeling:
@@ -175,20 +178,21 @@ namespace Fishy
                     Fill(new Rect(mx - 4 * s, r.y - 10 * s, 8 * s, r.height + 20 * s), Ink);
                     GUI.Label(new Rect(r.x, r.y - 34 * s, r.width, 30 * s), "LINE TENSION", chip);
 
-                    string pull = rod.PullDir < 0 ? "<<< PULLING LEFT  -  steer RIGHT (D)" :
-                                  rod.PullDir > 0 ? "PULLING RIGHT >>>  -  steer LEFT (A)" : "Resting... reel it in!";
+                    bool kb = GameInput.Current == GameInput.Device.KeyboardMouse;
+                    string pull = rod.PullDir < 0 ? $"<<< PULLING LEFT  -  steer RIGHT ({(kb ? "D" : "stick right")})" :
+                                  rod.PullDir > 0 ? $"PULLING RIGHT >>>  -  steer LEFT ({(kb ? "A" : "stick left")})" : "Resting... reel it in!";
                     Chip(new Rect(cx - 260 * s, r.y + 46 * s, 520 * s, 36 * s), pull, rod.Countering ? Toon.Lime : Color.white);
 
                     GUI.Label(new Rect(r.x, r.y + 92 * s, 80 * s, 24 * s), "FISH", small);
                     Bar(new Rect(r.x + 60 * s, r.y + 94 * s, r.width - 60 * s, 18 * s), rod.FishStamina01, Toon.Orange);
-                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width, 24 * s), "Hold click to reel  ·  stay in the green", small);
+                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width, 24 * s), $"{(kb ? "Hold click" : "Hold " + GameInput.Label("reel"))} to reel  ·  stay in the green", small);
                     break;
                 }
                 case FishingRod.State.ReadyToYank:
                 {
                     var st = new GUIStyle(big);
                     st.normal.textColor = Toon.Orange;
-                    GUI.Label(new Rect(cx - 400 * s, cy - 50 * s, 800 * s, 100 * s), "YANK!  [Space]", st);
+                    GUI.Label(new Rect(cx - 400 * s, cy - 50 * s, 800 * s, 100 * s), $"YANK!  [{GameInput.Label("yank")}]", st);
                     Bar(new Rect(cx - 150 * s, cy + 50 * s, 300 * s, 12 * s), rod.YankTimer / rod.YankWindow, Toon.Yellow);
                     break;
                 }
@@ -197,20 +201,22 @@ namespace Fishy
 
         void Help(float s)
         {
+            string L(string a) => GameInput.Label(a);
+            bool pad = GameInput.Current != GameInput.Device.KeyboardMouse;
             string text =
+                (pad ? (GameInput.Current == GameInput.Device.PlayStation ? "PS5 CONTROLLER\n\n" : "GAMEPAD\n\n") : "") +
                 "ROD MODE\n" +
-                "  Hold click: charge cast, release to throw\n" +
-                "  Right mouse: aim\n" +
-                "  Bobber dunks: click to strike\n" +
-                "  Hold click: reel  ·  A/D: steer against the pull\n" +
-                "  Space: yank a tired fish onto the sand\n\n" +
+                $"  Hold {L("cast")}: charge cast, release to throw\n" +
+                $"  {L("aim")}: aim\n" +
+                $"  Bobber dunks: {L("strike")} to strike\n" +
+                $"  {(pad ? "Hold " + L("reel") : "Hold click")}: reel  ·  {L("steer")}: steer against the pull\n" +
+                $"  {L("yank")}: yank a tired fish onto the sand\n\n" +
                 "FIGHT MODE\n" +
-                "  Click: light  ·  Hold click: heavy\n" +
-                "  Right mouse: block  ·  Space: dodge roll\n" +
-                "  F: eat a snack (heal)\n\n" +
-                "Q: swap rod / weapon  ·  1-3: pick fisher\n" +
-                "H: hide this  ·  Esc: free the mouse\n" +
-                "Gamepad works too (new Input System).";
+                $"  {L("light")}: light  ·  {L("heavy")}: heavy\n" +
+                $"  {L("block")}: block  ·  {L("dodge")}: dodge roll\n" +
+                $"  {L("snack")}: eat a snack (heal)\n\n" +
+                $"{L("swap")}: swap rod / weapon" + (pad ? "\n" : "  ·  1-3: pick fisher\n") +
+                $"{L("help")}: hide this" + (pad ? "" : "  ·  Esc: free the mouse");
             float w = 470 * s, h = 440 * s;
             var r = new Rect(28 * s, Screen.height - h - 28 * s, w, h);
             Box(r, Color.white, 4 * s);

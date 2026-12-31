@@ -137,7 +137,11 @@ namespace Fishy
                 f.TakeHit(dmg, transform.position, w.Knockback * (heavy ? 1.6f : 1f), heavy);
                 any = true;
             }
-            if (any) StartCoroutine(HitStop(heavy ? 0.09f : 0.05f));
+            if (any)
+            {
+                StartCoroutine(HitStop(heavy ? 0.09f : 0.05f));
+                GameInput.Rumble(heavy ? 0.7f : 0.3f, heavy ? 0.5f : 0.6f, heavy ? 0.18f : 0.1f);
+            }
         }
 
         static IEnumerator HitStop(float seconds)
