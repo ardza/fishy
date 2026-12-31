@@ -2,7 +2,7 @@
 
 A silly cartoon co-op fishing game with Souls-style melee. Catch fish, yank them onto the beach and fight them. No guns. Built in **Unity 6.3** (Universal 3D / URP).
 
-Everything is made from code: the beach, the round little fishers, the fish and the HUD are all Unity's basic shapes. There are no models, prefabs or scene setup.
+The world builds itself from code when you press Play: no scenes or prefabs to set up. The fishers and fish are rigged, animated models made in Blender by scripts in `Tools/Blender`, and everything is drawn with a cartoon toon shader with ink outlines, an animated sea and a gradient sky.
 
 ## Play the prototype
 
@@ -10,6 +10,8 @@ Everything is made from code: the beach, the round little fishers, the fish and 
 2. Wait for Unity to finish compiling (the spinner in the bottom-right corner).
 3. Open any scene (the template's `SampleScene` is fine) and press **Play**.
 4. Click the Game view to capture the mouse. Press **H** to show the controls.
+
+The first time, Unity takes a minute to import the character models in `Assets/Fishy/Resources`. If something in the look goes wrong (pink objects, invisible characters), check the Console and tell me what it says; the game falls back to simpler shapes and materials where it can.
 
 The game builds itself when you press Play. To stop it building in a scene, add an empty GameObject named `FishyOff` to that scene.
 
@@ -77,13 +79,17 @@ To wipe your save while testing, use **Edit > Clear All PlayerPrefs** in Unity.
 ## Project layout
 
 ```
+Assets/Fishy/Resources/Fishers/   Fisher_Harpooner/Gutter/Anchor.fbx (rigged, 16 animations each)
+Assets/Fishy/Resources/Fish/      Fish_PebblePerch/GrumpyGrouper/BruiserBass.fbx
+Assets/Fishy/Shaders/   FishyToon (toon + ink outline), FishyWater (waves, foam), FishySky
 Assets/Fishy/Scripts/
-  Core/      GameBootstrap (builds the world), World, GameState, GameInput, Toon (shapes and colours)
-  Player/    PlayerController, PlayerStats, PlayerCombat, ThirdPersonCamera, FisherBuilder
+  Core/      GameBootstrap (builds the world), World, GameState, GameInput, Toon, Look (sky, sea, clouds), Juice (hit words, sparks, shake)
+  Player/    PlayerController, PlayerStats, PlayerCombat, ThirdPersonCamera, FisherBuilder, FisherAnimator (plays the clips)
   Fishing/   FishingRod (the catch state machine), Bobber, Splash
   Fish/      Fish (AI on the line and on land), FishSpec (fish stats), FishSpawner
   Progression/  Progression (levels, gear, save), Shop (Bait Shack menu), LostCoins
   UI/        HUD, UIDraw
+Tools/Blender/   fisher_rig.py, fish_rig.py: rebuild the models and render previews
 ```
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the game design and roadmap.
