@@ -59,6 +59,9 @@ namespace Fishy
         public Transform RodTip;
         public GameObject Weapon;
         public Transform[] Pupils;
+        /// <summary>Set when this fisher is a modelled, animated character rather than built from shapes.</summary>
+        public FisherAnimator Anim;
+        public Transform Grip;
     }
 
     /// <summary>
@@ -79,6 +82,9 @@ namespace Fishy
 
         public static FisherRig Build(Transform root, FisherKind kind)
         {
+            var modelled = BuildModel(root, kind);
+            if (modelled != null) return modelled;
+
             var coat = Progression.CoatFor(kind);
 
             var visual = Toon.Empty("Visual", root, Vector3.zero);
@@ -126,13 +132,84 @@ namespace Fishy
             var rod = Toon.Empty("Rod", rightHand, Vector3.zero, new Vector3(80f, 0f, 0f));
             BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel));
             rig.Rod = rod.gameObject;
-            rig.RodTip = Toon.Empty("RodTip", rod, new Vector3(0f, 1.5f, 0f));
+            rig.RodTip = FisherModel.Find(rod, "RodTip");
 
             // Weapon in the right hand
-            rig.Weapon = BuildWeapon(rightHand, kind).gameObject;
+            rig.Weapon = BuildWeapon(rightHand, kind, 70f).gameObject;
             rig.Weapon.SetActive(false);
 
             return rig;
+        }
+
+        /// <summary>The modelled fisher from Resources, with animations, or null if it isn't in the project.</summary>
+        static FisherRig BuildModel(Transform root, FisherKind kind)
+        {
+            var prefab = FisherModel.Load(kind);
+            if (prefab == null) return null;
+            var clips = FisherModel.Clips(kind);
+            if (clips.Length == 0) return null;
+
+            var visual = Toon.Empty("Visual", root, Vector3.zero);
+            var rig = visual.gameObject.AddComponent<FisherRig>();
+            rig.Kind = kind;
+            rig.Visual = visual;
+
+            var model = Object.Instantiate(prefab, visual, false);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one * FisherModel.ModelScale;
+            FisherModel.ApplyToon(model);
+            // Outfit colour: recolour the coat (the model's own coat colour) to the equipped outfit.
+            var outfit = Progression.Equipped(GearSlot.Outfit);
+            if (outfit != null && outfit.Id != "outfit.classic") Recolour(model, CoatColor(kind), outfit.Tint);
+
+            rig.Head = FisherModel.Find(model.transform, "Head");
+            rig.RightArm = FisherModel.Find(model.transform, "UpperArm.R");
+            rig.LeftArm = FisherModel.Find(model.transform, "UpperArm.L");
+            rig.Pupils = new Transform[0];
+            rig.Grip = FisherModel.MakeGrip(model.transform);
+
+            // Hat: the model wears its own rain hat; other hats sit on top of the head bone.
+            string hatId = Progression.EquippedId(GearSlot.Hat);
+            if (hatId != "hat.rain" && rig.Head != null)
+            {
+                var rainHat = FisherModel.Find(model.transform, "Hat");
+                if (rainHat != null && rainHat.TryGetComponent<Renderer>(out var hr)) hr.enabled = false;
+                // The shape-built hats were made for a head of radius 0.39 centred on their origin.
+                var hatRoot = Toon.Empty("HatMount", rig.Head, Vector3.zero);
+                hatRoot.rotation = Quaternion.LookRotation(root.forward, Vector3.up);
+                hatRoot.localScale = Vector3.one / Mathf.Max(0.01f, hatRoot.lossyScale.x) * 0.9f;
+                hatRoot.position = rig.Head.position + Vector3.up * 0.3f;
+                BuildHat(hatRoot, hatId, Progression.CoatFor(kind));
+            }
+
+            var rod = Toon.Empty("Rod", rig.Grip, Vector3.zero);
+            BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel));
+            rig.Rod = rod.gameObject;
+            rig.RodTip = FisherModel.Find(rod, "RodTip");
+            rig.Weapon = BuildWeapon(rig.Grip, kind, 0f).gameObject;
+            rig.Weapon.SetActive(false);
+
+            var animator = model.GetComponent<Animator>();
+            if (animator == null) animator = model.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            rig.Anim = visual.gameObject.AddComponent<FisherAnimator>();
+            rig.Anim.Init(animator, clips, FisherModel.Find(model.transform, "Chest"));
+            return rig;
+        }
+
+        static void Recolour(GameObject model, Color from, Color to)
+        {
+            var target = Toon.Mat(to);
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] == Toon.Mat(from)) mats[i] = target;
+                r.sharedMaterials = mats;
+            }
         }
 
         static void BuildRod(Transform rod, string rodId, string reelId)
@@ -145,11 +222,17 @@ namespace Fishy
                 case "rod.carbon": a = Toon.Hex("2F3440"); b = Toon.Red; thick = 0.03f; break;
                 case "rod.lighthouse": a = Color.white; b = Toon.Red; thick = 0.04f; break;
             }
-            // Two-tone pole in segments
+            // Two-tone pole in linked segments ("Seg"), so it can bend: each one is a child of the last.
+            Transform parent = rod;
             for (int i = 0; i < 3; i++)
-                Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.25f + i * 0.5f, 0f), new Vector3(thick * (1f - i * 0.15f), 0.25f, thick * (1f - i * 0.15f)), i % 2 == 0 ? a : b);
+            {
+                var seg = Toon.Empty("Seg", parent, i == 0 ? Vector3.zero : new Vector3(0f, 0.5f, 0f));
+                Toon.Part(PrimitiveType.Cylinder, seg, new Vector3(0f, 0.25f, 0f), new Vector3(thick * (1f - i * 0.15f), 0.25f, thick * (1f - i * 0.15f)), i % 2 == 0 ? a : b);
+                parent = seg;
+            }
+            var tip = Toon.Empty("RodTip", parent, new Vector3(0f, 0.5f, 0f));
             if (rodId == "rod.lighthouse")
-                Toon.Part(PrimitiveType.Sphere, rod, new Vector3(0f, 1.5f, 0f), Vector3.one * 0.09f, Toon.Yellow);
+                Toon.Part(PrimitiveType.Sphere, tip, Vector3.zero, Vector3.one * 0.09f, Toon.Yellow);
 
             Color reel = Toon.DarkSteel;
             switch (reelId)
@@ -240,11 +323,11 @@ namespace Fishy
             return pivot;
         }
 
-        static Transform BuildWeapon(Transform hand, FisherKind kind)
+        static Transform BuildWeapon(Transform hand, FisherKind kind, float tilt)
         {
             // Weapons are built along local +Y. The hanging hand's +Y points back up the arm,
             // so the weapon is tilted +70 degrees to point forward and up.
-            var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(70f, 0f, 0f));
+            var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(tilt, 0f, 0f));
             switch (kind)
             {
                 case FisherKind.Gutter:

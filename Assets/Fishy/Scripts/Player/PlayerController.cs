@@ -26,6 +26,8 @@ namespace Fishy
         public FisherRig Rig { get; private set; }
 
         public bool IsDodging => dodgeT >= 0f;
+        /// <summary>Current ground speed (for animation).</summary>
+        public float Speed { get; private set; }
         public bool IsEating => snackT > 0f;
         public PlayerStats Stats { get; private set; }
         public FishingRod Rod { get; private set; }
@@ -113,9 +115,18 @@ namespace Fishy
             {
                 dodgeT = -1f;
                 Stats.Invulnerable = false;
-                // Tip over like a cartoon.
-                Rig.Visual.localRotation = Quaternion.Slerp(Rig.Visual.localRotation, Quaternion.Euler(-90f, 0f, 0f), 8f * dt);
-                Rig.Visual.localPosition = Vector3.Lerp(Rig.Visual.localPosition, new Vector3(0f, 0.3f, 0f), 8f * dt);
+                if (Rig.Anim != null)
+                {
+                    deadT += dt;
+                    Rig.Anim.Base("Death", deadT / 1.25f, false);
+                    Rig.Anim.Upper(null);
+                }
+                else
+                {
+                    // Tip over like a cartoon.
+                    Rig.Visual.localRotation = Quaternion.Slerp(Rig.Visual.localRotation, Quaternion.Euler(-90f, 0f, 0f), 8f * dt);
+                    Rig.Visual.localPosition = Vector3.Lerp(Rig.Visual.localPosition, new Vector3(0f, 0.3f, 0f), 8f * dt);
+                }
                 vy = cc.isGrounded ? -2f : vy + Gravity * dt;
                 cc.Move(Vector3.up * vy * dt);
                 return;
@@ -217,8 +228,55 @@ namespace Fishy
                 1f - Mathf.Exp(-speed * Time.deltaTime));
         }
 
+        float deadT, walkPhase, idlePhase;
+
+        /// <summary>Modelled fishers: pick the whole-body clip from movement. The rod and combat pick the upper body.</summary>
+        void AnimateModel(Vector3 horiz, float dt)
+        {
+            deadT = 0f;
+            var anim = Rig.Anim;
+            float speed = new Vector3(horiz.x, 0f, horiz.z).magnitude;
+            Speed = speed;
+            idlePhase += dt / anim.Length("Idle");
+
+            if (IsDodging)
+            {
+                anim.Base("Dodge", dodgeT / DodgeTime, false);
+            }
+            else if (speed > 0.25f)
+            {
+                // Advance the stride by distance travelled so the feet don't slide.
+                bool running = speed > 3.2f;
+                float stride = running ? 3.2f : 1.15f;          // metres per cycle, matched to the clips
+                walkPhase += dt * speed / (stride * FisherModel.ModelScale);
+                anim.Base(running ? "Run" : "Walk", walkPhase);
+            }
+            else
+            {
+                anim.Base(Mode == PlayerMode.Fight && anim.Has("FightReady") ? "FightReady" : "Idle", idlePhase);
+            }
+
+            // Upper body: eating and getting hit here; the rod and combat scripts set theirs in LateUpdate.
+            if (IsEating) anim.Upper("Eat", Time.time / anim.Length("Eat"));
+            else if (Time.time - Stats.LastHitTime < 0.3f && !CombatBusy) anim.Upper("Hit", (Time.time - Stats.LastHitTime) / 0.3f, false);
+            else if (Mode == PlayerMode.Fight && speed > 0.25f && !CombatBusy && !Stats.Blocking && !(Combat != null && Combat.Charging)) anim.Upper(null);
+
+            // A little extra squash when hit, on top of the animation.
+            if (Stats.LastHitTime != lastSeenHit)
+            {
+                lastSeenHit = Stats.LastHitTime;
+                hitSquash = 1f;
+            }
+            hitSquash = Mathf.MoveTowards(hitSquash, 0f, dt * 4f);
+            float s = -hitSquash * 0.18f;
+            Rig.Visual.localScale = new Vector3(1f - s * 0.5f, 1f + s, 1f - s * 0.5f);
+            Rig.Visual.localRotation = Quaternion.identity;
+            Rig.Visual.localPosition = Vector3.zero;
+        }
+
         void Animate(Vector3 horiz, float dt)
         {
+            if (Rig.Anim != null) { AnimateModel(horiz, dt); return; }
             float speed = new Vector3(horiz.x, 0f, horiz.z).magnitude;
             float amt = Mathf.Clamp01(speed / 3f);
             walkCycle += speed * dt * 2.4f;

@@ -23,6 +23,41 @@ namespace Fishy
         readonly HashSet<Fish> hitThisSwing = new HashSet<Fish>();
 
         public bool Busy => phase == Phase.Windup || phase == Phase.Recovery;
+
+        /// <summary>
+        /// Modelled fishers: sample the attack clips by the real wind-up and recovery times,
+        /// so the hit lands on the frame the damage happens.
+        /// In the clips the hit lands at 30% (light) and 45% (heavy) of the way through.
+        /// </summary>
+        void AnimateModel(FisherAnimator anim)
+        {
+            switch (phase)
+            {
+                case Phase.Charging:
+                    // Raise the weapon toward the heavy wind-up; shiver when it's ready.
+                    anim.Upper("AttackHeavy", HeavyCharge * 0.4f + (HeavyCharge >= 1f ? Mathf.Sin(Time.time * 60f) * 0.008f : 0f), false);
+                    break;
+                case Phase.Windup:
+                {
+                    float hitAt = heavy ? 0.45f : 0.3f;
+                    float wind = heavy ? w.HeavyWindup : w.LightWindup;
+                    float from = heavy ? 0.4f : 0f;   // a charged heavy is already wound up
+                    anim.Upper(heavy ? "AttackHeavy" : "AttackLight", Mathf.Lerp(from, hitAt, Mathf.Clamp01(t / Mathf.Max(0.01f, wind))), false);
+                    break;
+                }
+                case Phase.Recovery:
+                {
+                    float hitAt = heavy ? 0.45f : 0.3f;
+                    float k = Mathf.Clamp01(t / Mathf.Max(0.05f, w.Recovery));
+                    anim.Upper(heavy ? "AttackHeavy" : "AttackLight", Mathf.Lerp(hitAt, 1f, k), false);
+                    break;
+                }
+                default:
+                    if (stats.Blocking) anim.Upper("Block", Time.time / anim.Length("Block"));
+                    else if (!pc.IsEating && Time.time - stats.LastHitTime >= 0.3f && pc.Speed < 0.25f) anim.Upper(null);
+                    break;
+            }
+        }
         public bool Charging => phase == Phase.Charging;
         public float HeavyCharge => Mathf.Clamp01(holdT / HeavyHoldTime);
         public WeaponStats Weapon => w;
@@ -163,6 +198,11 @@ namespace Fishy
         {
             var rig = pc.Rig;
             if (rig == null || pc.Mode != PlayerMode.Fight || stats.IsDead) return;
+            if (rig.Anim != null)
+            {
+                AnimateModel(rig.Anim);
+                return;
+            }
 
             Quaternion arm;
             switch (phase)

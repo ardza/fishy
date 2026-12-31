@@ -106,6 +106,14 @@ namespace Fishy
 
                 case State.Flying:
                     timer += dt;
+                    if (pendingCast)
+                    {
+                        if (timer < WhipDelay) break;
+                        pendingCast = false;
+                        LaunchBobber(Player.Rig.RodTip.position, pendingVel);
+                        timer = WhipDelay;
+                        break;
+                    }
                     if (bobber == null) { Cancel(null); break; }
                     if (bobber.InWater) Current = State.Waiting;
                     else if (bobber.Landed || timer > 5f) Cancel("Missed the water!");
@@ -164,15 +172,99 @@ namespace Fishy
             SetCamera(Aiming, Hooked != null ? Hooked.transform : null);
         }
 
+        float castAt = -10f, yankAt = -10f;
+        const float CastFollowThrough = 0.55f;   // seconds from release to the end of the cast clip
+        const float WhipDelay = 0.11f;           // the bobber leaves when the rod whips forward
+
+        /// <summary>Modelled fishers: arm animation for each rod state, and the rod bending under load.</summary>
+        void AnimateModel(FisherRig rig)
+        {
+            var anim = rig.Anim;
+            float bend = 0f;
+            switch (Current)
+            {
+                case State.Charging:
+                    // Wind back over the shoulder as the cast charges; shiver at full power.
+                    anim.Upper("Cast", Charge * 0.45f + (Charge >= 1f ? Mathf.Sin(Time.time * 50f) * 0.006f : 0f), false);
+                    bend = -Charge * 10f;
+                    break;
+                case State.Flying:
+                case State.Idle when Time.time - castAt < CastFollowThrough:
+                {
+                    float k = Mathf.Clamp01((Time.time - castAt) / CastFollowThrough);
+                    anim.Upper("Cast", 0.45f + 0.55f * k, false);
+                    // The rod lags behind the whip, then springs forward.
+                    bend = k < 0.25f ? Mathf.Lerp(-25f, 30f, k / 0.25f) : Mathf.Lerp(30f, 0f, (k - 0.25f) / 0.75f);
+                    break;
+                }
+                case State.Reeling:
+                case State.ReadyToYank:
+                    anim.Upper("Reel", GameInput.PrimaryHeld ? Time.time / anim.Length("Reel") * 1.6f : 0.25f);
+                    bend = Tension * 40f + (PullDir != 0 ? Mathf.Sin(Time.time * 18f) * 3f : 0f);
+                    break;
+                case State.Bite:
+                    anim.Upper("RodHold", 0f);
+                    bend = 15f + Mathf.Sin(Time.time * 40f) * 8f;
+                    break;
+                case State.Recover:
+                    anim.Upper("Yank", Mathf.Clamp01((Time.time - yankAt) / 0.6f), false);
+                    bend = 20f * (1f - Mathf.Clamp01((Time.time - yankAt) / 0.4f));
+                    break;
+                default:
+                    anim.Upper("RodHold", Time.time / anim.Length("RodHold"));
+                    if (Current == State.Waiting && bobber != null && ClaimedBy != null) bend = 6f + Mathf.Sin(Time.time * 30f) * 4f;
+                    break;
+            }
+            rodBendNow = Mathf.Lerp(rodBendNow, bend, 1f - Mathf.Exp(-14f * Time.deltaTime));
+            if (rig.Rod != null) BendRod(rig.Rod.transform, rodBendNow);
+        }
+
+        float rodBendNow;
+
+        /// <summary>Bends the rod's segments progressively, so the tip curves most.</summary>
+        static void BendRod(Transform rod, float degrees)
+        {
+            // Each segment bends a bit more than the one before, so the tip curves most.
+            Transform seg = rod.Find("Seg");
+            int i = 0;
+            while (seg != null)
+            {
+                seg.localRotation = Quaternion.Euler(degrees * (0.15f + 0.2f * i), 0f, 0f);
+                seg = seg.Find("Seg");
+                i++;
+            }
+        }
+
+        Vector3 pendingVel;
+        bool pendingCast;
+
         void Cast()
         {
-            var tip = Player.Rig.RodTip.position;
+            castAt = Time.time;
+            if (Player.Rig != null && Player.Rig.Anim != null)
+            {
+                // Release now, launch the bobber when the rod whips forward.
+                pendingVel = CastVelocity();
+                pendingCast = true;
+                Current = State.Flying;
+                timer = 0f;
+                return;
+            }
+            LaunchBobber(Player.Rig.RodTip.position, CastVelocity());
+        }
+
+        Vector3 CastVelocity()
+        {
             Vector3 aim = Player.Cam != null ? Player.Cam.AimDirection : transform.forward;
             aim.y = Mathf.Max(aim.y, 0f);
             aim.Normalize();
             float speed = Mathf.Lerp(MinCastSpeed, MaxCastSpeed, Charge) * Mathf.Sqrt(Progression.CastMultiplier);
-            Vector3 vel = aim * speed + Vector3.up * Mathf.Lerp(3f, 6f, Charge);
-            bobber = Bobber.Create(tip, vel);
+            return aim * speed + Vector3.up * Mathf.Lerp(3f, 6f, Charge);
+        }
+
+        void LaunchBobber(Vector3 from, Vector3 vel)
+        {
+            bobber = Bobber.Create(from, vel);
             Physics.IgnoreCollision(bobber.Col, GetComponent<CharacterController>(), true);
             Current = State.Flying;
             timer = 0f;
@@ -354,6 +446,7 @@ namespace Fishy
             Hooked = null;
             Physics.IgnoreCollision(f.GetComponent<Collider>(), GetComponent<CharacterController>(), true);
             LastYankFrame = Time.frameCount;
+            yankAt = Time.time;
             f.Yank(land);
             GameInput.Rumble(0.8f, 0.4f, 0.25f);
             Juice.Pow(f.transform.position + Vector3.up * 1.2f, "YOINK!", Toon.Yellow, 1.3f);
@@ -368,6 +461,7 @@ namespace Fishy
         /// <summary>Ends the cast, letting any fish go.</summary>
         public void Cancel(string message)
         {
+            pendingCast = false;
             if (message != null) GameState.Say(message, Toon.Orange);
             if (ClaimedBy != null)
             {
@@ -434,6 +528,12 @@ namespace Fishy
 
             if (Player.Mode != PlayerMode.Rod || stats.IsDead) return;
 
+            if (rig.Anim != null)
+            {
+                AnimateModel(rig);
+                return;
+            }
+
             // Arm and rod poses
             float armX = -40f;
             float rodBend = 0f;
@@ -450,7 +550,8 @@ namespace Fishy
                     break;
             }
             rig.RightArm.localRotation = Quaternion.Euler(armX, 0f, 8f);
-            rig.Rod.transform.localRotation = Quaternion.Euler(80f + rodBend * 0.5f, 0f, 0f);
+            rig.Rod.transform.localRotation = Quaternion.Euler(80f, 0f, 0f);
+            BendRod(rig.Rod.transform, rodBend * 0.6f);
         }
     }
 }
