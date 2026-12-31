@@ -12,8 +12,18 @@ namespace Fishy
     /// (rod, cast, reel, attacks, block, eat). Game code picks a clip and a time every frame;
     /// the animator blends between clips so changes never pop.
     /// </summary>
+    [DefaultExecutionOrder(1000)]   // after every script that asks for clips this frame
     public class FisherAnimator : MonoBehaviour
     {
+        /// <summary>Who wins the upper body when several scripts ask in the same frame.</summary>
+        public const int PriorityAction = 1, PriorityEat = 2, PriorityHit = 3;
+
+        /// <summary>Runs right after the pose is evaluated each frame (e.g. to draw the fishing line from the rod tip).</summary>
+        public System.Action AfterEvaluate;
+
+        int reqClip = -1, reqPriority = -1;
+        float reqTime;
+        bool reqLoop;
         public float FadeTime = 0.14f;
 
         PlayableGraph graph;
@@ -33,7 +43,7 @@ namespace Fishy
         public void Init(Animator animator, AnimationClip[] clips, Transform chest)
         {
             graph = PlayableGraph.Create("Fisher " + name);
-            graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);   // evaluated at the end of LateUpdate
             var output = AnimationPlayableOutput.Create(graph, "Anim", animator);
 
             int n = clips.Length;
@@ -67,6 +77,14 @@ namespace Fishy
             output.SetSourcePlayable(layers);
             graph.Play();
             Ready = true;
+            // Start in Idle so the first frame isn't the bind pose.
+            if (index.TryGetValue("Idle", out int idle))
+            {
+                baseCur = idle;
+                baseW[idle] = 1f;
+                baseMixer.SetInputWeight(idle, 1f);
+                graph.Evaluate(0f);
+            }
         }
 
         /// <summary>"Armature|Walk" or "Fisher_Harpooner|Walk" becomes "Walk".</summary>
@@ -108,14 +126,18 @@ namespace Fishy
             SetTime(baseClips[i], i, normalizedTime, loop);
         }
 
-        /// <summary>Upper-body clip on top of the base, or null to let the base show through.</summary>
-        public void Upper(string clip, float normalizedTime = 0f, bool loop = true)
+        /// <summary>
+        /// Ask for an upper-body clip this frame. The highest priority request wins; with no request
+        /// the upper body fades back to the base animation. Passing null asks for nothing.
+        /// </summary>
+        public void Upper(string clip, float normalizedTime = 0f, bool loop = true, int priority = PriorityAction)
         {
-            if (!Ready) return;
-            if (clip == null || !index.TryGetValue(clip, out int i)) { upperWanted = false; return; }
-            upperWanted = true;
-            upperCur = i;
-            SetTime(upperClips[i], i, normalizedTime, loop);
+            if (!Ready || clip == null || !index.TryGetValue(clip, out int i)) return;
+            if (priority < reqPriority) return;
+            reqPriority = priority;
+            reqClip = i;
+            reqTime = normalizedTime;
+            reqLoop = loop;
         }
 
         void SetTime(AnimationClipPlayable p, int i, float nt, bool loop)
@@ -127,11 +149,22 @@ namespace Fishy
         void LateUpdate()
         {
             if (!Ready) return;
+            upperWanted = reqClip >= 0;
+            if (upperWanted)
+            {
+                upperCur = reqClip;
+                SetTime(upperClips[reqClip], reqClip, reqTime, reqLoop);
+            }
+            reqClip = -1;
+            reqPriority = -1;
+
             float k = FadeTime <= 0f ? 1f : Mathf.Clamp01(Time.deltaTime / FadeTime);
             Blend(baseMixer, baseW, baseCur, k);
             Blend(upperMixer, upperW, upperCur, k);
             upperLayerW = Mathf.MoveTowards(upperLayerW, upperWanted ? 1f : 0f, k);
             layers.SetInputWeight(1, upperLayerW);
+            graph.Evaluate(Time.deltaTime);
+            AfterEvaluate?.Invoke();
         }
 
         static void Blend(AnimationMixerPlayable mixer, float[] w, int cur, float k)
@@ -142,6 +175,7 @@ namespace Fishy
                 w[i] = Mathf.MoveTowards(w[i], i == cur ? 1f : 0f, k);
                 total += w[i];
             }
+            if (total <= 0f && cur >= 0) { w[cur] = 1f; total = 1f; }
             for (int i = 0; i < w.Length; i++) mixer.SetInputWeight(i, total > 0f ? w[i] / total : 0f);
         }
 

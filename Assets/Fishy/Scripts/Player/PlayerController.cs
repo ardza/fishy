@@ -118,6 +118,7 @@ namespace Fishy
                 if (Rig.Anim != null)
                 {
                     deadT += dt;
+                    Rig.Visual.localScale = Vector3.Lerp(Rig.Visual.localScale, Vector3.one, 10f * dt);
                     Rig.Anim.Base("Death", deadT / 1.25f, false);
                     Rig.Anim.Upper(null);
                 }
@@ -257,9 +258,8 @@ namespace Fishy
             }
 
             // Upper body: eating and getting hit here; the rod and combat scripts set theirs in LateUpdate.
-            if (IsEating) anim.Upper("Eat", Time.time / anim.Length("Eat"));
-            else if (Time.time - Stats.LastHitTime < 0.3f && !CombatBusy) anim.Upper("Hit", (Time.time - Stats.LastHitTime) / 0.3f, false);
-            else if (Mode == PlayerMode.Fight && speed > 0.25f && !CombatBusy && !Stats.Blocking && !(Combat != null && Combat.Charging)) anim.Upper(null);
+            if (IsEating) anim.Upper("Eat", Time.time / anim.Length("Eat"), true, FisherAnimator.PriorityEat);
+            if (Time.time - Stats.LastHitTime < 0.3f && !CombatBusy) anim.Upper("Hit", (Time.time - Stats.LastHitTime) / 0.3f, false, FisherAnimator.PriorityHit);
 
             // A little extra squash when hit, on top of the animation.
             if (Stats.LastHitTime != lastSeenHit)

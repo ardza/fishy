@@ -108,10 +108,10 @@ namespace Fishy
                     timer += dt;
                     if (pendingCast)
                     {
-                        if (timer < WhipDelay) break;
+                        if (timer < WhipDelay + releaseCatchUp) break;
                         pendingCast = false;
                         LaunchBobber(Player.Rig.RodTip.position, pendingVel);
-                        timer = WhipDelay;
+                        timer = WhipDelay + releaseCatchUp;
                         break;
                     }
                     if (bobber == null) { Cancel(null); break; }
@@ -165,7 +165,15 @@ namespace Fishy
 
                 case State.Recover:
                     timer -= dt;
-                    if (timer <= 0f) Current = State.Idle;
+                    if (timer <= 0f)
+                    {
+                        Current = State.Idle;
+                        if (switchToFightAfterYank)
+                        {
+                            switchToFightAfterYank = false;
+                            Player.SetMode(PlayerMode.Fight);
+                        }
+                    }
                     break;
             }
 
@@ -181,6 +189,13 @@ namespace Fishy
         {
             var anim = rig.Anim;
             float bend = 0f;
+            if (Player.IsDodging)
+            {
+                // Let the roll animate the whole body.
+                rodBendNow = Mathf.Lerp(rodBendNow, 0f, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                if (rig.Rod != null) BendRod(rig.Rod.transform, rodBendNow);
+                return;
+            }
             switch (Current)
             {
                 case State.Charging:
@@ -189,9 +204,17 @@ namespace Fishy
                     bend = -Charge * 10f;
                     break;
                 case State.Flying:
-                case State.Idle when Time.time - castAt < CastFollowThrough:
+                case State.Idle when Time.time - castAt < CastFollowThrough + releaseCatchUp:
                 {
-                    float k = Mathf.Clamp01((Time.time - castAt) / CastFollowThrough);
+                    // A quick tap winds up the rest of the way first, so the arm never snaps.
+                    float since = Time.time - castAt;
+                    if (since < releaseCatchUp)
+                    {
+                        anim.Upper("Cast", Mathf.Lerp(releaseNt, 0.45f, since / releaseCatchUp), false);
+                        bend = -15f;
+                        break;
+                    }
+                    float k = Mathf.Clamp01((since - releaseCatchUp) / CastFollowThrough);
                     anim.Upper("Cast", 0.45f + 0.55f * k, false);
                     // The rod lags behind the whip, then springs forward.
                     bend = k < 0.25f ? Mathf.Lerp(-25f, 30f, k / 0.25f) : Mathf.Lerp(30f, 0f, (k - 0.25f) / 0.75f);
@@ -199,7 +222,8 @@ namespace Fishy
                 }
                 case State.Reeling:
                 case State.ReadyToYank:
-                    anim.Upper("Reel", GameInput.PrimaryHeld ? Time.time / anim.Length("Reel") * 1.6f : 0.25f);
+                    if (GameInput.PrimaryHeld) reelPhase += Time.deltaTime * 1.6f / anim.Length("Reel");
+                    anim.Upper("Reel", reelPhase);
                     bend = Tension * 40f + (PullDir != 0 ? Mathf.Sin(Time.time * 18f) * 3f : 0f);
                     break;
                 case State.Bite:
@@ -219,7 +243,8 @@ namespace Fishy
             if (rig.Rod != null) BendRod(rig.Rod.transform, rodBendNow);
         }
 
-        float rodBendNow;
+        bool switchToFightAfterYank;
+        float rodBendNow, reelPhase, releaseNt = 0.45f, releaseCatchUp;
 
         /// <summary>Bends the rod's segments progressively, so the tip curves most.</summary>
         static void BendRod(Transform rod, float degrees)
@@ -241,6 +266,8 @@ namespace Fishy
         void Cast()
         {
             castAt = Time.time;
+            releaseNt = Charge * 0.45f;
+            releaseCatchUp = Mathf.Lerp(0.1f, 0f, Charge);   // a full charge is already wound up
             if (Player.Rig != null && Player.Rig.Anim != null)
             {
                 // Release now, launch the bobber when the rod whips forward.
@@ -454,7 +481,9 @@ namespace Fishy
             DestroyBobber();
             Current = State.Recover;
             timer = 0.5f;
-            Player.SetMode(PlayerMode.Fight);
+            // Modelled fishers finish the yank animation with the rod, then draw their weapon.
+            if (Player.Rig != null && Player.Rig.Anim != null) switchToFightAfterYank = true;
+            else Player.SetMode(PlayerMode.Fight);
             GameState.Say(f.Spec.Aggressive ? "Here it comes! FIGHT!" : "Bonk it before it flops away!", Toon.Yellow);
         }
 
@@ -509,6 +538,25 @@ namespace Fishy
             var rig = Player.Rig;
             if (rig == null) return;
 
+            // With a modelled fisher the line is drawn after the pose is evaluated, so it starts at the rod tip.
+            if (rig.Anim != null) rig.Anim.AfterEvaluate = DrawLine;
+            else DrawLine();
+
+            if (Player.Mode != PlayerMode.Rod || stats.IsDead) return;
+
+            if (rig.Anim != null)
+            {
+                AnimateModel(rig);
+                return;
+            }
+            OldPoses(rig);
+        }
+
+        void DrawLine()
+        {
+            var rig = Player != null ? Player.Rig : null;
+            if (rig == null || rig.RodTip == null) { line.enabled = false; return; }
+
             // Line from rod tip to bobber, sagging when slack.
             if (bobber != null && Player.Mode == PlayerMode.Rod)
             {
@@ -525,15 +573,10 @@ namespace Fishy
                 }
             }
             else line.enabled = false;
+        }
 
-            if (Player.Mode != PlayerMode.Rod || stats.IsDead) return;
-
-            if (rig.Anim != null)
-            {
-                AnimateModel(rig);
-                return;
-            }
-
+        void OldPoses(FisherRig rig)
+        {
             // Arm and rod poses
             float armX = -40f;
             float rodBend = 0f;

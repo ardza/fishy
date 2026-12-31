@@ -54,7 +54,6 @@ namespace Fishy
                 }
                 default:
                     if (stats.Blocking) anim.Upper("Block", Time.time / anim.Length("Block"));
-                    else if (!pc.IsEating && Time.time - stats.LastHitTime >= 0.3f && pc.Speed < 0.25f) anim.Upper(null);
                     break;
             }
         }
