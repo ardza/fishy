@@ -70,6 +70,17 @@ namespace Fishy
     /// </summary>
     public static class FisherBuilder
     {
+        /// <summary>The top colour of the modelled fishers (matches STYLE coat in Tools/Blender/fisher_rig.py).</summary>
+        public static Color ModelCoatColor(FisherKind kind)
+        {
+            switch (kind)
+            {
+                case FisherKind.Gutter: return Toon.Hex("B5453A");
+                case FisherKind.Anchor: return Toon.Hex("3B4A6B");
+                default: return Toon.Hex("D9A93B");
+            }
+        }
+
         public static Color CoatColor(FisherKind kind)
         {
             switch (kind)
@@ -162,7 +173,7 @@ namespace Fishy
             FisherModel.ApplyToon(model);
             // Outfit colour: recolour the coat (the model's own coat colour) to the equipped outfit.
             var outfit = Progression.Equipped(GearSlot.Outfit);
-            if (outfit != null && outfit.Id != "outfit.classic") Recolour(model, CoatColor(kind), outfit.Tint);
+            if (outfit != null && outfit.Id != "outfit.classic") Recolour(model, ModelCoatColor(kind), outfit.Tint);
 
             rig.Head = FisherModel.Find(model.transform, "Head");
             rig.RightArm = FisherModel.Find(model.transform, "UpperArm.R");
@@ -177,10 +188,14 @@ namespace Fishy
                 var rainHat = FisherModel.Find(model.transform, "Hat");
                 if (rainHat != null && rainHat.TryGetComponent<Renderer>(out var hr)) hr.enabled = false;
                 // The shape-built hats were made for a head of radius 0.39 centred on their origin.
-                var hatRoot = Toon.Empty("HatMount", rig.Head, Vector3.zero);
+                // The modelled heads are about 0.17 wide (times the model scale); HatPoint marks the top.
+                var top = FisherModel.Find(model.transform, "HatPoint");
+                var hatRoot = Toon.Empty("HatMount", top != null ? top : rig.Head, Vector3.zero);
                 hatRoot.rotation = Quaternion.LookRotation(root.forward, Vector3.up);
-                hatRoot.localScale = Vector3.one / Mathf.Max(0.01f, hatRoot.lossyScale.x) * 0.9f;
-                hatRoot.position = rig.Head.position + Vector3.up * 0.3f;
+                float headR = 0.175f * FisherModel.ModelScale;
+                float k = headR / 0.39f;
+                hatRoot.localScale = Vector3.one / Mathf.Max(0.0001f, hatRoot.lossyScale.x) * k;
+                hatRoot.position = top != null ? top.position + root.up * (0.02f * FisherModel.ModelScale - 0.39f * k) : rig.Head.position + Vector3.up * 0.3f;
                 BuildHat(hatRoot, hatId, Progression.CoatFor(kind));
             }
 

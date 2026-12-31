@@ -49,11 +49,13 @@ namespace Fishy
             var world = new GameObject("World").transform;
 
             // Sand: top surface at y = 0, from the shore back inland.
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.5f, World.ShoreZ - 25f), new Vector3(90f, 1f, 50f), Toon.Sand, default, true, "Sand");
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.5f, World.ShoreZ - 25f), new Vector3(90f, 1f, 50f), Toon.Hex("6F8F4E"), default, true, "Grass");
+            // Pebbly shore between the grass and the water
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.495f, World.ShoreZ - 3f), new Vector3(90f, 1f, 5f), Toon.Sand, default, false, "Shore");
             // Wet sand strip
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.49f, World.ShoreZ - 0.8f), new Vector3(90f, 1f, 1.6f), Toon.Hex("F2CF7E"), default, false, "Wet Sand");
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.49f, World.ShoreZ - 0.8f), new Vector3(90f, 1f, 1.6f), Toon.Hex("A99E82"), default, false, "Wet Shore");
             // Sloped beach into the water so yanked fish skid onto the sand
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("E8C46F"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("8F8670"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
             // Sea floor and water surface
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.SeabedY - 0.5f, 30f), new Vector3(90f, 1f, 60f), Toon.DeepSea, default, true, "Seabed");
             Look.BuildSea(world);
@@ -71,10 +73,19 @@ namespace Fishy
             Wall(world, new Vector3(0f, 1.5f, -24f), new Vector3(60f, 4f, 1f));
 
             // Props
-            Palm(world, new Vector3(-9f, 0f, -8f), 1.1f);
-            Palm(world, new Vector3(-12f, 0f, -12f), 0.9f);
-            Palm(world, new Vector3(11f, 0f, -10f), 1.2f);
-            Palm(world, new Vector3(17f, 0f, -6f), 0.85f);
+            // Pine woods behind the shore and along the sides
+            var rng = new System.Random(7);
+            foreach (var p in new[] { new Vector2(-9f, -8f), new Vector2(-12f, -12f), new Vector2(11f, -10f), new Vector2(17f, -6f), new Vector2(-16f, -7f), new Vector2(14f, -14f) })
+                Pine(world, new Vector3(p.x, 0f, p.y), 0.9f + (float)rng.NextDouble() * 0.5f, rng);
+            for (int i = 0; i < 46; i++)
+            {
+                float x = -42f + i * 1.9f + (float)rng.NextDouble() * 1.2f;
+                float z = -19f - (float)rng.NextDouble() * 8f;
+                Pine(world, new Vector3(x, 0f, z), 1.1f + (float)rng.NextDouble() * 0.9f, rng);
+            }
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i < 12; i++)
+                    Pine(world, new Vector3(side * (31f + (float)rng.NextDouble() * 8f), 0f, -18f + i * 1.8f), 1f + (float)rng.NextDouble() * 0.8f, rng);
             Rock(world, new Vector3(7f, 0f, -3f), 1.2f);
             Rock(world, new Vector3(-6f, 0f, -2.5f), 0.8f);
             Rock(world, new Vector3(22f, 0f, -1f), 1.8f);
@@ -92,6 +103,23 @@ namespace Fishy
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.AddComponent<BoxCollider>().size = size;
+        }
+
+        /// <summary>A low-poly pine: a faceted trunk and three stacked cone layers.</summary>
+        static void Pine(Transform parent, Vector3 pos, float s, System.Random rng)
+        {
+            var root = Toon.Empty("Pine", parent, pos, new Vector3(0f, (float)rng.NextDouble() * 360f, 0f));
+            root.localScale = Vector3.one * s;
+            Color leaf = Color.Lerp(Toon.Hex("2F4F35"), Toon.Hex("446B45"), (float)rng.NextDouble());
+            Look.Facets(root, "Trunk", 6, 0.22f, 0.16f, 0f, 1.4f, Toon.Hex("5C4433"));
+            Look.Facets(root, "Leaves1", 7, 1.5f, 0f, 1.0f, 3.2f, leaf);
+            Look.Facets(root, "Leaves2", 7, 1.15f, 0f, 2.3f, 4.6f, leaf * 1.06f);
+            Look.Facets(root, "Leaves3", 6, 0.8f, 0f, 3.5f, 5.8f, leaf * 1.12f);
+            if (s > 1.1f)
+            {
+                var col = root.gameObject.AddComponent<CapsuleCollider>();
+                col.radius = 0.3f; col.height = 3f; col.center = new Vector3(0f, 1.5f, 0f);
+            }
         }
 
         static void Palm(Transform parent, Vector3 pos, float s)

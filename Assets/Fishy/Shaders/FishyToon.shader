@@ -27,6 +27,8 @@ Shader "Fishy/Toon"
         half4 _FishyShadowTint;
         half4 _FishyOutlineColor;
         half4 _FishyRimColor;
+        half _FishySoftness;   // 0 = one hard cartoon edge, 1 = soft faceted shading
+        half _FishyGloss;      // strength of the glossy blob and rim light
         ENDHLSL
 
         Pass
@@ -76,7 +78,7 @@ Shader "Fishy/Toon"
 
                 // One hard edge between lit and shadow, cartoon style.
                 half ndl = dot(n, light.direction);
-                half band = smoothstep(0.0, 0.05, ndl);
+                half band = lerp(smoothstep(0.0, 0.05, ndl), saturate(ndl * 0.85 + 0.15), _FishySoftness);
                 half shade = smoothstep(0.3, 0.7, light.shadowAttenuation);
                 half lit = band * shade;
 
@@ -86,11 +88,11 @@ Shader "Fishy/Toon"
 
                 // Small glossy blob where the sun reflects.
                 float3 h = normalize(light.direction + viewDir);
-                col += smoothstep(0.972, 0.98, dot(n, h)) * lit * 0.3;
+                col += smoothstep(0.972, 0.98, dot(n, h)) * lit * 0.3 * _FishyGloss;
 
                 // Rim of light around the edge.
                 half rim = smoothstep(0.66, 0.72, 1.0 - saturate(dot(n, viewDir)));
-                col += rim * _FishyRimColor.rgb * _FishyRimColor.a * (0.4 + 0.6 * lit);
+                col += rim * _FishyRimColor.rgb * _FishyRimColor.a * (0.4 + 0.6 * lit) * _FishyGloss;
 
                 col = MixFog(col, i.fogFactor);
                 return half4(col, 1.0);

@@ -20,14 +20,14 @@ namespace Fishy
         public static readonly Color Steel = Hex("C9D3DA");
         public static readonly Color DarkSteel = Hex("8D97A0");
         public static readonly Color Wood = Hex("8A5A32");
-        public static readonly Color Sand = Hex("FFE39A");
-        public static readonly Color Sea = Hex("27A7D8");
+        public static readonly Color Sand = Hex("D9C89C");
+        public static readonly Color Sea = Hex("4F86A6");
         public static readonly Color DeepSea = Hex("1A6FA8");
-        public static readonly Color Sky = Hex("8FD3FF");
+        public static readonly Color Sky = Hex("9FC3DA");
         public static readonly Color Red = Hex("FF5D73");
         public static readonly Color Orange = Hex("FF9E3D");
         public static readonly Color Lime = Hex("8BE04E");
-        public static readonly Color Leaf = Hex("4CC96A");
+        public static readonly Color Leaf = Hex("5E8A4A");
 
         static Shader shader;
         static bool triedToon;
@@ -86,6 +86,8 @@ namespace Fishy
             var m = new Material(LitShader) { color = c };
             // Cubes push their outline out from the centre so the corners don't split.
             if (m.HasProperty("_OutlineFromCenter")) m.SetFloat("_OutlineFromCenter", cube ? 1f : 0f);
+            // The low-poly look has no ink outlines: switch the outline pass off.
+            m.SetShaderPassEnabled("SRPDefaultUnlit", Look.Outlines);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.15f);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.15f);

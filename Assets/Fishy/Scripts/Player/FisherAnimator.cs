@@ -193,7 +193,7 @@ namespace Fishy
     public static class FisherModel
     {
         /// <summary>Blender units are metres; this makes the fishers fit the 1.6 m collision capsule.</summary>
-        public const float ModelScale = 0.82f;
+        public const float ModelScale = 0.76f;   // the models are about 2.1 m tall in Blender: about 1.6 m in the game
         static readonly Regex HexColour = new Regex("[0-9A-Fa-f]{6}");
 
         public static GameObject Load(FisherKind kind) => Resources.Load<GameObject>("Fishers/Fisher_" + kind);

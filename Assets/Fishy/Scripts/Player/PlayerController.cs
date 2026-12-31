@@ -248,7 +248,7 @@ namespace Fishy
             {
                 // Advance the stride by distance travelled so the feet don't slide.
                 bool running = speed > 3.2f;
-                float stride = running ? 3.2f : 1.15f;          // metres per cycle, matched to the clips
+                float stride = running ? 5.2f : 1.9f;           // metres per cycle (model units), matched to the clips
                 walkPhase += dt * speed / (stride * FisherModel.ModelScale);
                 anim.Base(running ? "Run" : "Walk", walkPhase);
             }

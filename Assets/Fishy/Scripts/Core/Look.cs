@@ -9,14 +9,20 @@ namespace Fishy
     /// </summary>
     public static class Look
     {
-        public static readonly Color SkyTop = Toon.Hex("5DABFF");
-        public static readonly Color Horizon = Toon.Hex("C4EBFF");
+        /// <summary>false = the low-poly look (no ink outlines, soft shading). true = the old cartoon look.</summary>
+        public static bool Outlines = false;
+
+        public static readonly Color SkyTop = Toon.Hex("6F9FC6");
+        public static readonly Color Horizon = Toon.Hex("BCD3DF");
 
         public static void ApplyGlobals()
         {
-            Shader.SetGlobalColor("_FishyShadowTint", new Color(0.62f, 0.62f, 0.86f, 1f));
+            // Low-poly look: soft faceted shading, cool shadows, no outlines or gloss.
+            Shader.SetGlobalColor("_FishyShadowTint", new Color(0.5f, 0.56f, 0.7f, 1f));
             Shader.SetGlobalColor("_FishyOutlineColor", Toon.Ink);
             Shader.SetGlobalColor("_FishyRimColor", new Color(1f, 1f, 1f, 0.22f));
+            Shader.SetGlobalFloat("_FishySoftness", Outlines ? 0f : 1f);
+            Shader.SetGlobalFloat("_FishyGloss", Outlines ? 1f : 0.15f);
         }
 
         public static void SetUpSkyAndSun(Camera cam)
@@ -79,9 +85,9 @@ namespace Fishy
             if (waterShader != null && waterShader.isSupported)
             {
                 var m = new Material(waterShader);
-                m.SetColor("_ShallowColor", Toon.Hex("5FE0E6"));
-                m.SetColor("_DeepColor", Toon.Hex("1E78C8"));
-                m.SetColor("_CrestColor", Toon.Hex("A9F3FF"));
+                m.SetColor("_ShallowColor", Toon.Hex("6FA9A6"));
+                m.SetColor("_DeepColor", Toon.Hex("3C6C8C"));
+                m.SetColor("_CrestColor", Toon.Hex("CFE3E4"));
                 m.SetFloat("_ShoreZ", World.ShoreZ);
                 mr.sharedMaterial = m;
             }
@@ -139,6 +145,34 @@ namespace Fishy
                 }
             }
         }
+            /// <summary>A flat-shaded cone or tapered cylinder (low-poly look) from y0 to y1.</summary>
+        public static GameObject Facets(Transform parent, string name, int sides, float r0, float r1, float y0, float y1, Color c)
+        {
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var tris = new System.Collections.Generic.List<int>();
+            void Tri(Vector3 a, Vector3 b, Vector3 d) { int n = verts.Count; verts.Add(a); verts.Add(b); verts.Add(d); tris.Add(n); tris.Add(n + 1); tris.Add(n + 2); }
+            for (int i = 0; i < sides; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / sides, a1 = (i + 1) * Mathf.PI * 2f / sides;
+                var b0 = new Vector3(Mathf.Cos(a0) * r0, y0, Mathf.Sin(a0) * r0);
+                var b1 = new Vector3(Mathf.Cos(a1) * r0, y0, Mathf.Sin(a1) * r0);
+                var t0 = new Vector3(Mathf.Cos(a0) * r1, y1, Mathf.Sin(a0) * r1);
+                var t1 = new Vector3(Mathf.Cos(a1) * r1, y1, Mathf.Sin(a1) * r1);
+                Tri(b0, t0, b1);
+                if (r1 > 0.001f) Tri(b1, t0, t1);
+                Tri(new Vector3(0f, y0, 0f), b0, b1);   // bottom cap
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();   // unshared vertices: every face is flat
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = Toon.Mat(c);
+            return go;
+        }
     }
 
     /// <summary>Drifts the clouds sideways and wraps them around.</summary>
@@ -154,5 +188,6 @@ namespace Fishy
                 c.localPosition = p;
             }
         }
-    }
+    
+}
 }
