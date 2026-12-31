@@ -84,7 +84,7 @@ namespace Fishy
                 Pine(world, new Vector3(x, 0f, z), 1.1f + (float)rng.NextDouble() * 0.9f, rng);
             }
             for (int side = -1; side <= 1; side += 2)
-                for (int i = 0; i < 12; i++)
+                for (int i = 0; i < 11; i++)   // stops before the shore slope
                     Pine(world, new Vector3(side * (31f + (float)rng.NextDouble() * 8f), 0f, -18f + i * 1.8f), 1f + (float)rng.NextDouble() * 0.8f, rng);
             Rock(world, new Vector3(7f, 0f, -3f), 1.2f);
             Rock(world, new Vector3(-6f, 0f, -2.5f), 0.8f);
@@ -115,7 +115,8 @@ namespace Fishy
             Look.Facets(root, "Leaves1", 7, 1.5f, 0f, 1.0f, 3.2f, leaf);
             Look.Facets(root, "Leaves2", 7, 1.15f, 0f, 2.3f, 4.6f, leaf * 1.06f);
             Look.Facets(root, "Leaves3", 6, 0.8f, 0f, 3.5f, 5.8f, leaf * 1.12f);
-            if (s > 1.1f)
+            // Every tree inside the walls is solid; the far woods don't need colliders.
+            if (Mathf.Abs(pos.x) < 31f && pos.z > -24f)
             {
                 var col = root.gameObject.AddComponent<CapsuleCollider>();
                 col.radius = 0.3f; col.height = 3f; col.center = new Vector3(0f, 1.5f, 0f);

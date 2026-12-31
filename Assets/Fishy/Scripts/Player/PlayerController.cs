@@ -248,7 +248,9 @@ namespace Fishy
             {
                 // Advance the stride by distance travelled so the feet don't slide.
                 bool running = speed > 3.2f;
-                float stride = running ? 5.2f : 1.9f;           // metres per cycle (model units), matched to the clips
+                // Metres per cycle (model units) for the Harpooner's legs; shorter legs take shorter steps.
+                float legs = Rig.Kind == FisherKind.Gutter ? 0.94f / 1.06f : Rig.Kind == FisherKind.Anchor ? 1f / 1.06f : 1f;
+                float stride = (running ? 5.2f : 1.9f) * legs;
                 walkPhase += dt * speed / (stride * FisherModel.ModelScale);
                 anim.Base(running ? "Run" : "Walk", walkPhase);
             }

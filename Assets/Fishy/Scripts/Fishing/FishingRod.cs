@@ -224,6 +224,8 @@ namespace Fishy
                 case State.ReadyToYank:
                     if (GameInput.PrimaryHeld) reelPhase += Time.deltaTime * 1.6f / anim.Length("Reel");
                     anim.Upper("Reel", reelPhase);
+                    // The baked hand goes round the crank once per clip loop (CRANK_R in fisher_rig.py).
+                    if (rig.Crank != null) rig.Crank.localRotation = Quaternion.AngleAxis(Mathf.Repeat(reelPhase, 1f) * 360f, Vector3.right);
                     bend = Tension * 40f + (PullDir != 0 ? Mathf.Sin(Time.time * 18f) * 3f : 0f);
                     break;
                 case State.Bite:

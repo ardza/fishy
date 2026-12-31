@@ -61,6 +61,7 @@ namespace Fishy
         public Transform[] Pupils;
         /// <summary>Set when this fisher is a modelled, animated character rather than built from shapes.</summary>
         public FisherAnimator Anim;
+        public Transform Crank;
         public Transform Grip;
     }
 
@@ -200,7 +201,7 @@ namespace Fishy
             }
 
             var rod = Toon.Empty("Rod", rig.Grip, Vector3.zero);
-            BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel));
+            rig.Crank = BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel), FisherModel.ModelScale);
             rig.Rod = rod.gameObject;
             rig.RodTip = FisherModel.Find(rod, "RodTip");
             rig.Weapon = BuildWeapon(rig.Grip, kind, 0f).gameObject;
@@ -227,7 +228,11 @@ namespace Fishy
             }
         }
 
-        static void BuildRod(Transform rod, string rodId, string reelId)
+        /// <summary>
+        /// The rod, with its reel and crank. <paramref name="reelScale"/> is the model scale for modelled
+        /// fishers: the Reel animation puts the left hand on the crank in model units.
+        /// </summary>
+        static Transform BuildRod(Transform rod, string rodId, string reelId, float reelScale = 1f)
         {
             Color a = Toon.Wood, b = Toon.Wood;
             float thick = 0.035f;
@@ -256,10 +261,15 @@ namespace Fishy
                 case "reel.turbo": reel = Toon.Red; break;
                 case "reel.golden": reel = Toon.Hex("FFC83D"); break;
             }
-            Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.15f, 0.07f), new Vector3(0.12f, 0.035f, 0.12f), reel, new Vector3(90, 0, 0));
-            // Crank handle on the fisher's left (-X), where the Reel animation puts the left hand
-            // (matches REEL_UP/REEL_UNDER/REEL_SIDE in Tools/Blender/fisher_rig.py).
-            Toon.Part(PrimitiveType.Cube, rod, new Vector3(-0.07f, 0.15f, 0.1f), new Vector3(0.03f, 0.08f, 0.03f), Toon.Ink);
+            float s = reelScale;
+            Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(-0.02f, 0.15f, 0.08f) * s, new Vector3(0.12f, 0.035f, 0.12f) * s, reel, new Vector3(0, 0, 90));
+            // Crank on the fisher's left (-X), centred where the Reel animation circles the left hand
+            // (REEL_UP/REEL_UNDER/REEL_SIDE/CRANK_R in Tools/Blender/fisher_rig.py). FishingRod spins it
+            // about X in step with the Reel clip, so the handle stays in the hand.
+            var crank = Toon.Empty("Crank", rod, new Vector3(-0.07f, 0.15f, 0.10f) * s);
+            Toon.Part(PrimitiveType.Cube, crank, new Vector3(0f, 0.015f, 0f) * s, new Vector3(0.012f, 0.04f, 0.012f) * s, Toon.Ink);
+            Toon.Part(PrimitiveType.Cylinder, crank, new Vector3(-0.015f, 0.03f, 0f) * s, new Vector3(0.022f, 0.02f, 0.022f) * s, Toon.Ink, new Vector3(0, 0, 90));
+            return crank;
         }
 
         /// <summary>Every hat is a few primitives sat on the head (head radius is about 0.39).</summary>
