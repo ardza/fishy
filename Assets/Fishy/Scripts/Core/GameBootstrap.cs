@@ -40,6 +40,7 @@ namespace Fishy
             menu.Player = player;
             menu.Shop = shop;
             menu.Cam = cam;
+            Net.Ensure();
 
             LostCoins.SpawnIfAny();
         }

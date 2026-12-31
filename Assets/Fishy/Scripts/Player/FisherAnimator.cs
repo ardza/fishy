@@ -33,6 +33,7 @@ namespace Fishy
         readonly List<AnimationClipPlayable> baseClips = new List<AnimationClipPlayable>();
         readonly List<AnimationClipPlayable> upperClips = new List<AnimationClipPlayable>();
         readonly List<float> lengths = new List<float>();
+        readonly List<string> clipNames = new List<string>();
         float[] baseW, upperW;
         int baseCur = -1, upperCur = -1;
         float upperLayerW;
@@ -53,6 +54,7 @@ namespace Fishy
             {
                 string key = Short(clips[i].name);
                 index[key] = i;
+                clipNames.Add(key);
                 lengths.Add(Mathf.Max(0.01f, clips[i].length));
                 var a = AnimationClipPlayable.Create(graph, clips[i]);
                 a.SetApplyFootIK(false);
@@ -119,9 +121,17 @@ namespace Fishy
         public float Length(string clip) => index.TryGetValue(clip, out int i) ? lengths[i] : 1f;
 
         /// <summary>Whole-body clip at a normalized time (0..1; wraps for loops).</summary>
+        // What was last asked for, so co-op can send it to friends.
+        public string NetBase { get; private set; }
+        public float NetBaseTime { get; private set; }
+        public string NetUpper { get; private set; }
+        public float NetUpperTime { get; private set; }
+
         public void Base(string clip, float normalizedTime, bool loop = true)
         {
             if (!Ready || !index.TryGetValue(clip, out int i)) return;
+            NetBase = clip;
+            NetBaseTime = loop ? normalizedTime - Mathf.Floor(normalizedTime) : Mathf.Clamp01(normalizedTime);
             baseCur = i;
             SetTime(baseClips[i], i, normalizedTime, loop);
         }
@@ -150,6 +160,8 @@ namespace Fishy
         {
             if (!Ready) return;
             upperWanted = reqClip >= 0;
+            NetUpper = upperWanted ? clipNames[reqClip] : null;
+            NetUpperTime = upperWanted ? (reqLoop ? reqTime - Mathf.Floor(reqTime) : Mathf.Clamp01(reqTime)) : 0f;
             if (upperWanted)
             {
                 upperCur = reqClip;

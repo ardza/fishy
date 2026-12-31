@@ -42,6 +42,29 @@ Options / Menu still opens the Bait Shack when you stand at its counter; anywher
 
 **PS5 DualSense:** plug it in with USB or pair it over Bluetooth. On-screen prompts switch to PlayStation buttons as soon as you touch it, the controller rumbles on bites, line tension and hits, and the light bar glows your fisher's coat colour. Controllers need the new Input System, which the Universal 3D template uses by default.
 
+## Online co-op
+
+Co-op uses Unity Relay, so friends join with a short code and nobody has to touch their router.
+
+- **Host:** choose **Host co-op** on the title screen (or in the pause menu). The invite code is copied for you; send it to your friends. It also shows in the top-right corner and in the pause menu.
+- **Join:** choose **Join co-op**, type or paste the code (Ctrl+V), and press Enter.
+- Everyone needs the **same build**. A friend on a different version is turned away with a message saying so.
+- For now you see each other fishing and fighting, but each player has their own fish and coins.
+
+The Unity project must be linked to the Fishy Unity Cloud project (Edit > Project Settings > Services) with Relay turned on at cloud.unity.com.
+
+**Testing two copies on one PC:** build with **Fishy > Build Windows (zip for friends)**, then run `Host co-op test.bat` and `Join co-op test.bat` from the build folder. Command-line options:
+
+| Option | What it does |
+| --- | --- |
+| `-host` | Start hosting straight away (skips the title). The code is saved so `-join` on the same PC finds it. |
+| `-join [CODE]` | Join straight away. With no code, uses the one the last `-host` on this PC saved. |
+| `-local` | Skip Relay and connect on this PC (port 7777), with no internet. Use `-host -local` and `-join LOCAL`. |
+| `-join 192.168.x.x` | Connect straight to a PC on your home network that runs `-host -local`. |
+| `-profile NAME` | A separate sign-in and save slot. `-join` uses its own slot, so the two copies don't share progress. |
+
+**Building for friends:** **Fishy > Build Windows (zip for friends)** builds the game, stamps a new version, and makes `Builds/Fishy-<version>.zip`. Send that zip; they unzip it and run `Fishy.exe`.
+
 ## How a catch works
 
 1. **Cast.** Hold to charge, aim, let go.

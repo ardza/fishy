@@ -47,6 +47,7 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 - Five weapons any fisher can buy, each with its own reach, speed, stamina cost and stagger power (Cast-Iron Pan, Canoe Oar, Frozen Mackerel, Frozen Tuna, Swordfish Bill), each upgradeable +1 to +5.
 - Five baits that change which fish come to the bobber and how fast they bite (Bread Crumbs, Wiggly Worms, Stinky Cheese, Shiny Spinner, Mystery Chum).
 - Title screen (camera drifting over the lake, pick your fisher, save summary) and pause menu with saved settings: volume, camera speed, invert Y, rumble.
+- Online co-op, first slice: host from the title or pause menu to get a Relay join code, friends type or paste it to join (up to 4). Everyone sees each other's fishers move, cast, reel and swing, in their own hats, outfits and weapons. Builds that don't match are turned away. Fish and coins are still per player.
 - Bait Shack shop with saved progression: stat levels, weapon upgrades, rods, reels, lines, hooks, hats, outfits, boats (coming soon), and Souls-style lost coins.
 
 ## Roadmap
@@ -56,5 +57,5 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words); music and a mix pass after the play-test.
 4. **First boss fish:** a hyper-detailed, serious boss with a multi-phase fight.
 5. **Boats:** fight from a boat and in open water.
-6. **Online co-op:** Netcode for GameObjects; start host/client with physics owned by the host.
+6. **Online co-op:** first slice built (Unity Relay join codes over Unity Transport, version check, friends' fishers shown and animated). Next: shared fish owned by the host (one fish, everyone hits it), shared bobbers and lines, split coins.
 7. **More islands.**

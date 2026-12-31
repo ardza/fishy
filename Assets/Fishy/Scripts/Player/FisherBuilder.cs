@@ -131,12 +131,48 @@ namespace Fishy
             }
         }
 
+        /// <summary>What a fisher is wearing and holding. Set Override to build someone else's fisher (a co-op friend).</summary>
+        public struct Loadout
+        {
+            public string Hat, Outfit, Rod, Reel, Weapon;
+            public static Loadout Mine => new Loadout
+            {
+                Hat = Progression.EquippedId(GearSlot.Hat), Outfit = Progression.EquippedId(GearSlot.Outfit),
+                Rod = Progression.EquippedId(GearSlot.Rod), Reel = Progression.EquippedId(GearSlot.Reel),
+                Weapon = Progression.EquippedId(GearSlot.Weapon)
+            };
+            public string Key => Hat + "|" + Outfit + "|" + Rod + "|" + Reel + "|" + Weapon;
+        }
+        /// <summary>While set, Build uses this loadout instead of your saved gear.</summary>
+        public static Loadout? Override;
+
+        static string Gear(GearSlot slot)
+        {
+            if (Override == null) return Progression.EquippedId(slot);
+            var o = Override.Value;
+            switch (slot)
+            {
+                case GearSlot.Hat: return o.Hat;
+                case GearSlot.Outfit: return o.Outfit;
+                case GearSlot.Rod: return o.Rod;
+                case GearSlot.Reel: return o.Reel;
+                case GearSlot.Weapon: return o.Weapon;
+                default: return Progression.EquippedId(slot);
+            }
+        }
+
+        static Color Coat(FisherKind kind)
+        {
+            var o = Progression.Find(Gear(GearSlot.Outfit));
+            return o == null || o.Id == "outfit.classic" ? CoatColor(kind) : o.Tint;
+        }
+
         public static FisherRig Build(Transform root, FisherKind kind)
         {
             var modelled = BuildModel(root, kind);
             if (modelled != null) return modelled;
 
-            var coat = Progression.CoatFor(kind);
+            var coat = Coat(kind);
 
             var visual = Toon.Empty("Visual", root, Vector3.zero);
             var rig = visual.gameObject.AddComponent<FisherRig>();
@@ -157,7 +193,7 @@ namespace Fishy
             var head = Toon.Empty("Head", visual, new Vector3(0f, 1.2f, 0f));
             rig.Head = head;
             Toon.Part(PrimitiveType.Sphere, head, Vector3.zero, Vector3.one * 0.78f, Toon.Skin);
-            BuildHat(head, Progression.EquippedId(GearSlot.Hat), coat);
+            BuildHat(head, Gear(GearSlot.Hat), coat);
             // Googly eyes
             Toon.Part(PrimitiveType.Sphere, head, new Vector3(-0.14f, 0.0f, 0.32f), Vector3.one * 0.2f, Color.white);
             Toon.Part(PrimitiveType.Sphere, head, new Vector3(0.14f, 0.0f, 0.32f), Vector3.one * 0.2f, Color.white);
@@ -181,12 +217,12 @@ namespace Fishy
 
             // Fishing rod in the right hand
             var rod = Toon.Empty("Rod", rightHand, Vector3.zero, new Vector3(80f, 0f, 0f));
-            BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel));
+            BuildRod(rod, Gear(GearSlot.Rod), Gear(GearSlot.Reel));
             rig.Rod = rod.gameObject;
             rig.RodTip = FisherModel.Find(rod, "RodTip");
 
             // Weapon in the right hand
-            rig.Weapon = BuildWeapon(rightHand, kind, 70f, Progression.EquippedId(GearSlot.Weapon)).gameObject;
+            rig.Weapon = BuildWeapon(rightHand, kind, 70f, Gear(GearSlot.Weapon)).gameObject;
             rig.Weapon.SetActive(false);
 
             return rig;
@@ -212,7 +248,7 @@ namespace Fishy
             model.transform.localScale = Vector3.one * FisherModel.ModelScale;
             FisherModel.ApplyToon(model);
             // Outfit colour: recolour the coat (the model's own coat colour) to the equipped outfit.
-            var outfit = Progression.Equipped(GearSlot.Outfit);
+            var outfit = Progression.Find(Gear(GearSlot.Outfit));
             if (outfit != null && outfit.Id != "outfit.classic") Recolour(model, ModelCoatColor(kind), outfit.Tint);
 
             rig.Head = FisherModel.Find(model.transform, "Head");
@@ -223,7 +259,7 @@ namespace Fishy
 
             // Hat: the model wears its own hat ("Hat") and carries every shop hat as "Hat_<name>",
             // shaped to its head; show the one that's worn. Older models fall back to the shape-built hats.
-            string hatId = Progression.EquippedId(GearSlot.Hat);
+            string hatId = Gear(GearSlot.Hat);
             bool modelHat = false;
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
@@ -253,14 +289,14 @@ namespace Fishy
                 float k = headR / 0.39f;
                 hatRoot.localScale = Vector3.one / Mathf.Max(0.0001f, hatRoot.lossyScale.x) * k;
                 hatRoot.position = top != null ? top.position + root.up * (0.02f * FisherModel.ModelScale - 0.39f * k) : rig.Head.position + Vector3.up * 0.3f;
-                BuildHat(hatRoot, hatId, Progression.CoatFor(kind));
+                BuildHat(hatRoot, hatId, Coat(kind));
             }
 
             var rod = Toon.Empty("Rod", rig.Grip, Vector3.zero);
-            rig.Crank = BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel), FisherModel.ModelScale);
+            rig.Crank = BuildRod(rod, Gear(GearSlot.Rod), Gear(GearSlot.Reel), FisherModel.ModelScale);
             rig.Rod = rod.gameObject;
             rig.RodTip = FisherModel.Find(rod, "RodTip");
-            rig.Weapon = BuildWeapon(rig.Grip, kind, 0f, Progression.EquippedId(GearSlot.Weapon)).gameObject;
+            rig.Weapon = BuildWeapon(rig.Grip, kind, 0f, Gear(GearSlot.Weapon)).gameObject;
             rig.Weapon.SetActive(false);
 
             var animator = model.GetComponent<Animator>();

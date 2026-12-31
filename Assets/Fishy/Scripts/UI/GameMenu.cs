@@ -13,7 +13,7 @@ namespace Fishy
     public class GameMenu : MonoBehaviour
     {
         enum Screen { None, Title, Pause }
-        enum Page { Main, Settings, ConfirmQuit }
+        enum Page { Main, Settings, ConfirmQuit, Join }
 
         static GameMenu instance;
         static int closedFrame = -1;
@@ -32,6 +32,9 @@ namespace Fishy
         Page page = Page.Main;
         int row;
         float openedAt;
+        string code = "";
+        string note;
+        float noteUntil;
 
         struct Row
         {
@@ -48,10 +51,40 @@ namespace Fishy
             Settings.EnsureLoaded();
         }
 
-        void Start() => ShowTitle();
+        void Start()
+        {
+            Net.Connected += OnNetConnected;
+            if (CommandLine.AutoNet)
+            {
+                // Testing with -host / -join: straight into the game.
+                screen = Screen.Title;
+                Play();
+                Net.FromCommandLine();
+            }
+            else ShowTitle();
+        }
+
+        void OnNetConnected()
+        {
+            if (Net.IsHost && JoinCodeIsRelay)
+            {
+                GUIUtility.systemCopyBuffer = Net.JoinCode;
+                GameState.Say($"Invite code {Net.JoinCode} copied: send it to your friends", Toon.Lime);
+            }
+            if (screen == Screen.Title) Play();
+        }
+
+        static bool JoinCodeIsRelay => Net.JoinCode != null && Net.JoinCode != "LOCAL";
+
+        void Note(string text)
+        {
+            note = text;
+            noteUntil = Time.unscaledTime + 2.5f;
+        }
 
         void OnDestroy()
         {
+            Net.Connected -= OnNetConnected;
             if (instance == this)
             {
                 if (screen == Screen.Pause) Time.timeScale = 1f;
@@ -136,6 +169,14 @@ namespace Fishy
                 return;
             }
 
+            bool keyboard = GameInput.Current == GameInput.Device.KeyboardMouse;
+            if (page == Page.Join && keyboard)
+            {
+                // Letters type into the code (see OnGUI), so W/A/S/D don't move the menu here.
+                if (GameInput.MenuConfirmDown) StartJoin();
+                return;
+            }
+
             var nav = GameInput.MenuNav;
             if (nav.y != 0 && rows.Count > 0)
             {
@@ -167,7 +208,26 @@ namespace Fishy
         void GoTo(Page p)
         {
             page = p;
-            row = 0;
+            row = p == Page.Join ? 1 : 0;
+            Sfx.Ui(Sfx.S.Blip, 0.4f);
+        }
+
+        void StartJoin()
+        {
+            if (Net.Busy) return;
+            if (code.Length == 0) { Note("Type or paste the host's code first"); Sfx.Ui(Sfx.S.Nope, 0.5f); return; }
+            Net.Join(code);
+            Sfx.Ui(Sfx.S.Blip, 0.5f);
+        }
+
+        void PasteCode()
+        {
+            string clip = GUIUtility.systemCopyBuffer ?? "";
+            var b = new System.Text.StringBuilder();
+            foreach (char c in clip.Trim())
+                if ((char.IsLetterOrDigit(c) || c == '.') && b.Length < 21) b.Append(char.ToUpperInvariant(c));
+            if (b.Length == 0) { Note("Nothing to paste: copy the code first"); Sfx.Ui(Sfx.S.Nope, 0.5f); return; }
+            code = b.ToString();
             Sfx.Ui(Sfx.S.Blip, 0.4f);
         }
 
@@ -196,11 +256,28 @@ namespace Fishy
                                 Blurb = WeaponStats.Current(Player.Kind).Name,
                                 Adjust = d => Player.PickFisher((FisherKind)(((int)Player.Kind + d + 3) % 3))
                             });
-                        rows.Add(new Row { Title = "Online co-op", Blurb = "Fish and fight with friends: coming soon", Disabled = true });
+                        if (!Net.Online)
+                        {
+                            rows.Add(new Row { Title = "Host co-op", Blurb = Net.Busy ? "Starting..." : "Get a code to send your friends", Disabled = Net.Busy, Act = () => Net.Host() });
+                            rows.Add(new Row { Title = "Join co-op", Blurb = "Type a friend's code", Disabled = Net.Busy, Act = () => GoTo(Page.Join) });
+                        }
                     }
                     else
                     {
                         rows.Add(new Row { Title = "Resume", Blurb = "Back to it", Act = Play });
+                        if (Net.Online)
+                        {
+                            if (Net.IsHost)
+                                rows.Add(new Row
+                                {
+                                    Title = "Invite code", Value = Net.JoinCode,
+                                    Blurb = JoinCodeIsRelay ? $"Copy it and send it to friends   ·   {Net.PlayerCount}/{Net.MaxPlayers} fishers" : "Local game: friends join with -join LOCAL or your IP",
+                                    Act = () => { GUIUtility.systemCopyBuffer = Net.JoinCode; Note("Code copied"); Sfx.Ui(Sfx.S.Blip, 0.5f); }
+                                });
+                            rows.Add(new Row { Title = "Leave co-op", Blurb = Net.IsHost ? "Ends the game for your friends" : "Keep playing solo", Act = () => { Net.Leave(); Note("Left co-op"); } });
+                        }
+                        else
+                            rows.Add(new Row { Title = "Host co-op", Blurb = Net.Busy ? "Starting..." : "Let friends join this game", Disabled = Net.Busy, Act = () => Net.Host() });
                         rows.Add(new Row { Title = "Controls", Blurb = "Show the controls panel", Act = () => { HUD.ShowControls(); Play(); } });
                     }
                     rows.Add(new Row { Title = "Settings", Blurb = "Volume, camera, rumble", Act = () => GoTo(Page.Settings) });
@@ -213,6 +290,13 @@ namespace Fishy
                     rows.Add(new Row { Title = "Camera speed", Value = Bar(Settings.CameraSpeed, 10), Adjust = d => Settings.SetCameraSpeed(Settings.CameraSpeed + d) });
                     rows.Add(new Row { Title = "Invert camera Y", Value = Settings.InvertY ? "On" : "Off", Adjust = d => Settings.SetInvertY(!Settings.InvertY) });
                     rows.Add(new Row { Title = "Controller rumble", Value = Settings.Rumble ? "On" : "Off", Adjust = d => { Settings.SetRumble(!Settings.Rumble); if (Settings.Rumble) GameInput.Rumble(0.4f, 0.4f, 0.15f); } });
+                    rows.Add(new Row { Title = "Back", Act = () => GoTo(Page.Main) });
+                    break;
+
+                case Page.Join:
+                    rows.Add(new Row { Title = "Code", Value = code + (Mathf.Repeat(Time.unscaledTime, 1f) < 0.5f ? "_" : " "), Blurb = "Type it, or paste it" });
+                    rows.Add(new Row { Title = "Paste code", Blurb = "From what you copied", Act = PasteCode });
+                    rows.Add(new Row { Title = Net.Busy ? "Joining..." : "Join", Disabled = Net.Busy, Act = StartJoin });
                     rows.Add(new Row { Title = "Back", Act = () => GoTo(Page.Main) });
                     break;
 
@@ -261,7 +345,19 @@ namespace Fishy
                 Shadowed(new Rect(70 * s, 70 * s, 800 * s, 90 * s), "PAUSED", ps, Toon.Sand);
             }
 
-            string heading = page == Page.Settings ? "SETTINGS" : page == Page.ConfirmQuit ? "QUIT FISHY?" : null;
+            if (page == Page.Join && Event.current.type == EventType.KeyDown && GameInput.Current == GameInput.Device.KeyboardMouse)
+            {
+                var e = Event.current;
+                if (e.keyCode == KeyCode.Backspace && code.Length > 0) { code = code.Substring(0, code.Length - 1); e.Use(); }
+                else if ((char.IsLetterOrDigit(e.character) || e.character == '.') && code.Length < 21)
+                {
+                    code += char.ToUpperInvariant(e.character);
+                    e.Use();
+                }
+                else if (e.keyCode == KeyCode.V && (e.control || e.command)) { PasteCode(); e.Use(); }
+            }
+
+            string heading = page == Page.Settings ? "SETTINGS" : page == Page.ConfirmQuit ? "QUIT FISHY?" : page == Page.Join ? "JOIN A FRIEND" : null;
             float x = 70 * s, y = screen == Screen.Title ? 300 * s : 190 * s;
             float w = 520 * s, rowH = 62 * s;
             if (heading != null)
@@ -299,6 +395,19 @@ namespace Fishy
                 }
             }
 
+            // Co-op progress and errors, and little confirmations.
+            float ny = y + rows.Count * (rowH + 8 * s) + 10 * s;
+            string msg = !string.IsNullOrEmpty(Net.Status) && (Net.Busy || Time.unscaledTime - Net.StatusAt < 10f) ? Net.Status
+                       : note != null && Time.unscaledTime < noteUntil ? note : null;
+            if (msg != null)
+            {
+                var ms = UIDraw.Style(17, true, TextAnchor.MiddleLeft);
+                ms.wordWrap = true;
+                var mr = new Rect(x, ny, w + 120 * s, 64 * s);
+                UIDraw.Box(mr, Toon.Yellow, 3 * s);
+                GUI.Label(new Rect(mr.x + 14 * s, mr.y, mr.width - 28 * s, mr.height), msg, ms);
+            }
+
             // Footer: your save, and how to drive the menu.
             if (screen == Screen.Title && Progression.Data != null)
             {
@@ -306,7 +415,8 @@ namespace Fishy
                 GUI.Label(new Rect(x, sh - 96 * s, sw, 30 * s), save, Colored(UIDraw.Style(18), Toon.Sand));
             }
             string hint = GameInput.Current == GameInput.Device.KeyboardMouse
-                ? "W / S: move   ·   A / D: change   ·   Enter or click: choose   ·   Esc: back"
+                ? (page == Page.Join ? "Type the code   ·   Ctrl+V: paste   ·   Enter: join   ·   Esc: back"
+                                     : "W / S: move   ·   A / D: change   ·   Enter or click: choose   ·   Esc: back")
                 : $"D-pad: move and change   ·   {GameInput.Label("confirm")}: choose   ·   {GameInput.Label("back")}: back";
             GUI.Label(new Rect(x, sh - 60 * s, sw, 30 * s), hint, Colored(UIDraw.Style(16, false), new Color(1f, 1f, 1f, 0.85f)));
         }

@@ -28,7 +28,8 @@ namespace Fishy
     public static class Progression
     {
         public const int MaxWeaponLevel = 5;
-        const string SaveKey = "fishy.save.v1";
+        // A second copy on the same PC (-profile / -join) keeps its own save.
+        static string SaveKey => "fishy.save.v1" + CommandLine.SaveSuffix;
 
         [Serializable]
         public class SaveData
