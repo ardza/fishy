@@ -44,12 +44,14 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 - Cartoon HUD, Souls-style health bar for fish that fight back, pop-up messages.
 - Keyboard/mouse, PS5 DualSense (PlayStation prompts, rumble, light bar) and Xbox controllers.
 - Sound, all synthesized in code: splashes, plops, bite bloops, cast and swing whooshes, reel ratchet, line snap, yoink slide whistle, bonks, thuds, clangs, grunts, footsteps, coins, shop blips, a sad-trombone death, and a lapping-lake ambience with birds.
+- Five weapons any fisher can buy, each with its own reach, speed, stamina cost and stagger power (Cast-Iron Pan, Canoe Oar, Frozen Mackerel, Frozen Tuna, Swordfish Bill), each upgradeable +1 to +5.
+- Five baits that change which fish come to the bobber and how fast they bite (Bread Crumbs, Wiggly Worms, Stinky Cheese, Shiny Spinner, Mystery Chum).
 - Bait Shack shop with saved progression: stat levels, weapon upgrades, rods, reels, lines, hooks, hats, outfits, boats (coming soon), and Souls-style lost coins.
 
 ## Roadmap
 
 1. **Feel pass** (after first play-test): tune numbers in `FishSpec`, `WeaponStats`, `FishingRod` and `PlayerStats`.
-2. **More to unlock:** new weapons beyond each fisher's own (frying pan, oar...), bait types, more hats and outfits.
+2. **More to unlock:** first weapons and baits done; next, weapon specials (e.g. the mackerel slowing fish), consumable bait, more hats and outfits.
 3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words); music and a mix pass after the play-test.
 4. **First boss fish:** a hyper-detailed, serious boss with a multi-phase fight.
 5. **Boats:** fight from a boat and in open water.

@@ -5,8 +5,8 @@ using UnityEngine;
 namespace Fishy
 {
     /// <summary>
-    /// The Bait Shack. Walk up and press E / Options. Level up your stats, upgrade weapons,
-    /// buy and equip rods, reels, lines, hooks, hats and outfits. Boats are listed for later.
+    /// The Bait Shack. Walk up and press E / Options. Level up your stats, buy and upgrade weapons,
+    /// buy and equip bait, rods, reels, lines, hooks, hats and outfits. Boats are listed for later.
     /// The game pauses while it's open. Works with mouse, keyboard and controller.
     /// </summary>
     public class Shop : MonoBehaviour
@@ -22,8 +22,8 @@ namespace Fishy
         public Vector3 Counter;
         public float Radius = 3.6f;
 
-        static readonly string[] Tabs = { "Level Up", "Weapons", "Rods", "Reels", "Lines", "Hooks", "Hats", "Outfits", "Boats" };
-        static readonly GearSlot[] TabSlots = { GearSlot.Rod, GearSlot.Rod, GearSlot.Rod, GearSlot.Reel, GearSlot.Line, GearSlot.Hook, GearSlot.Hat, GearSlot.Outfit, GearSlot.Boat };
+        static readonly string[] Tabs = { "Level Up", "Weapons", "Bait", "Rods", "Reels", "Lines", "Hooks", "Hats", "Outfits", "Boats" };
+        static readonly GearSlot[] TabSlots = { GearSlot.Rod, GearSlot.Weapon, GearSlot.Bait, GearSlot.Rod, GearSlot.Reel, GearSlot.Line, GearSlot.Hook, GearSlot.Hat, GearSlot.Outfit, GearSlot.Boat };
 
         struct Row
         {
@@ -146,20 +146,31 @@ namespace Fishy
             }
             if (tab == 1)
             {
-                foreach (FisherKind k in Enum.GetValues(typeof(FisherKind)))
+                // Buy or equip a weapon; pick the one you hold again to upgrade it (+1 to +5).
+                var kind = Player.Kind;
+                string held = Progression.EquippedId(GearSlot.Weapon);
+                foreach (var g in Progression.InSlot(GearSlot.Weapon))
                 {
-                    var kind = k;
-                    int lvl = Progression.WeaponLevel(kind);
-                    int cost = Progression.WeaponUpgradeCost(kind);
-                    var w = WeaponStats.For(kind);
+                    var item = g;
+                    var w = WeaponStats.ForId(item.Id, kind);
+                    bool owned = Progression.Owns(item.Id), isOn = owned && held == item.Id;
+                    int lvl = Progression.WeaponLevel(kind, item.Id);
+                    int cost = Progression.WeaponUpgradeCost(kind, item.Id);
+                    string stats = $"Reach {w.Range:0.0}m · Hit {w.LightDamage:0}/{w.HeavyDamage:0} · Stamina {w.LightCost:0}/{w.HeavyCost:0}";
+                    string blurb = item.Id == "weapon.own" ? $"The {kind}'s own. {stats}" : $"{item.Blurb}  {stats}";
                     rows.Add(new Row
                     {
-                        Title = $"{w.Name} +{lvl}",
-                        Blurb = $"The {kind}'s weapon. +12% damage per upgrade.",
-                        Right = cost < 0 ? "MAX" : $"{cost} coins",
-                        Highlight = kind == Player.Kind,
-                        Disabled = cost < 0,
-                        Act = () => Bought(Progression.TryUpgradeWeapon(kind), $"{w.Name} is now +{Progression.WeaponLevel(kind)}!")
+                        Title = owned ? $"{w.Name} +{lvl}" : w.Name,
+                        Blurb = blurb,
+                        Right = isOn ? (cost < 0 ? "MAX" : $"Upgrade {cost}") : owned ? "Equip" : $"{item.Price} coins",
+                        Highlight = isOn,
+                        Disabled = isOn && cost < 0,
+                        Act = () =>
+                        {
+                            if (isOn) Bought(Progression.TryUpgradeWeapon(kind, item.Id), $"{w.Name} is now +{Progression.WeaponLevel(kind, item.Id)}!");
+                            else if (owned) { Progression.Equip(item); Flash($"Equipped {w.Name}", Color.white); Sfx.Ui(Sfx.S.Blip, 0.6f); }
+                            else Bought(Progression.TryBuy(item), $"Bought {w.Name}!");
+                        }
                     });
                 }
                 return;

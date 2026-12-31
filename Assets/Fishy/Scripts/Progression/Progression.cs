@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Fishy
 {
-    public enum GearSlot { Rod, Reel, Line, Hook, Hat, Outfit, Boat }
+    public enum GearSlot { Rod, Reel, Line, Hook, Hat, Outfit, Boat, Weapon, Bait }
 
     /// <summary>Something you can buy at the Bait Shack.</summary>
     public class GearItem
@@ -39,6 +39,10 @@ namespace Fishy
             public List<string> owned = new List<string>();
             public string rod = "rod.twig", reel = "reel.rusty", line = "line.string", hook = "hook.pin";
             public string hat = "hat.rain", outfit = "outfit.classic", boat = "";
+            public string weapon = "weapon.own", bait = "bait.bread";
+            // Upgrade levels for bought weapons (each fisher's own weapon uses weaponLevels).
+            public List<string> upgradeIds = new List<string>();
+            public List<int> upgradeLevels = new List<int>();
             public int lostCoins;
             public float lostX, lostY, lostZ;
             public int totalCaught;
@@ -93,6 +97,21 @@ namespace Fishy
             Item("outfit.grape", GearSlot.Outfit, "Grape Coat", "Purple is a power colour.", 80, 0f, Toon.Hex("9B5CF0")),
             Item("outfit.gold", GearSlot.Outfit, "Golden Coat", "Fish can see you coming. You don't care.", 300, 0f, Toon.Hex("FFC83D")),
 
+            // Weapons any fisher can use (stats in WeaponStats.ForId). "Your own" is each fisher's signature weapon.
+            Item("weapon.own", GearSlot.Weapon, "Your Own Weapon", "Harpoon, cleaver or anchor: whatever your fisher brought.", 0, 0f),
+            Item("weapon.pan", GearSlot.Weapon, "Cast-Iron Pan", "Short and quick. BONG! Staggers fish fast.", 60, 0f),
+            Item("weapon.oar", GearSlot.Weapon, "Canoe Oar", "Longest reach. Shoves fish right back.", 110, 0f),
+            Item("weapon.mackerel", GearSlot.Weapon, "Frozen Mackerel", "Fast, cheap on stamina. Fish fight fish.", 180, 0f),
+            Item("weapon.tuna", GearSlot.Weapon, "Frozen Tuna", "Huge, slow, devastating. Lift with your legs.", 320, 0f),
+            Item("weapon.swordfish", GearSlot.Weapon, "Swordfish Bill", "Long, quick jabs. Slices through poise less.", 450, 0f),
+
+            // Bait: what comes to your bobber, and how fast (see Progression.Bait).
+            Item("bait.bread", GearSlot.Bait, "Bread Crumbs", "Everything nibbles. Eventually.", 0, 0f),
+            Item("bait.worms", GearSlot.Bait, "Wiggly Worms", "Fish notice from further and bite sooner.", 30, 0f),
+            Item("bait.cheese", GearSlot.Bait, "Stinky Cheese", "Grumpy Groupers can't resist it.", 70, 0f),
+            Item("bait.spinner", GearSlot.Bait, "Shiny Spinner", "Little fish ignore it. Bruiser Bass love it.", 140, 0f),
+            Item("bait.chum", GearSlot.Bait, "Mystery Chum", "Big fish frenzy: fast bites, angrier fish, +50% coins.", 300, 0f),
+
             // Boats (open water comes later)
             Item("boat.duck", GearSlot.Boat, "Rubber Duck Raft", "Squeaky. Seats one.", 200, 0f, Toon.Yellow, true),
             Item("boat.row", GearSlot.Boat, "Rowboat", "Seats your whole crew.", 500, 0f, Toon.Wood, true),
@@ -131,6 +150,13 @@ namespace Fishy
             }
             if (Data == null) Data = new SaveData();
             if (Data.owned == null) Data.owned = new List<string>();
+            if (Data.upgradeIds == null || Data.upgradeLevels == null || Data.upgradeIds.Count != Data.upgradeLevels.Count)
+            {
+                Data.upgradeIds = new List<string>();
+                Data.upgradeLevels = new List<int>();
+            }
+            if (string.IsNullOrEmpty(Data.weapon) || Find(Data.weapon) == null) Data.weapon = "weapon.own";
+            if (string.IsNullOrEmpty(Data.bait) || Find(Data.bait) == null) Data.bait = "bait.bread";
             int kinds = Enum.GetValues(typeof(FisherKind)).Length;
             if (Data.weaponLevels == null) Data.weaponLevels = new int[kinds];
             else if (Data.weaponLevels.Length < kinds)
@@ -223,25 +249,40 @@ namespace Fishy
 
         // ---------- weapon upgrades ----------
 
-        public static int WeaponLevel(FisherKind kind)
+        // Each fisher's own weapon has its own level; a bought weapon's level is shared by every fisher.
+
+        /// <summary>Upgrade level of a weapon: "weapon.own" means that fisher's signature weapon.</summary>
+        public static int WeaponLevel(FisherKind kind, string weaponId)
         {
             Ensure();
-            return Data.weaponLevels[(int)kind];
+            if (weaponId == "weapon.own") return Data.weaponLevels[(int)kind];
+            int i = Data.upgradeIds.IndexOf(weaponId);
+            return i < 0 ? 0 : Data.upgradeLevels[i];
         }
 
-        public static int WeaponUpgradeCost(FisherKind kind)
+        /// <summary>Level of the weapon this fisher has equipped.</summary>
+        public static int WeaponLevel(FisherKind kind) => WeaponLevel(kind, EquippedId(GearSlot.Weapon));
+
+        public static int WeaponUpgradeCost(FisherKind kind, string weaponId)
         {
-            int lvl = WeaponLevel(kind);
+            int lvl = WeaponLevel(kind, weaponId);
             return lvl >= MaxWeaponLevel ? -1 : Mathf.RoundToInt(25f * Mathf.Pow(lvl + 1, 1.45f));
         }
 
-        public static bool TryUpgradeWeapon(FisherKind kind)
+        public static bool TryUpgradeWeapon(FisherKind kind, string weaponId)
         {
             Ensure();
-            int cost = WeaponUpgradeCost(kind);
+            if (!Owns(weaponId)) return false;
+            int cost = WeaponUpgradeCost(kind, weaponId);
             if (cost < 0 || Data.coins < cost) return false;
             Data.coins -= cost;
-            Data.weaponLevels[(int)kind]++;
+            if (weaponId == "weapon.own") Data.weaponLevels[(int)kind]++;
+            else
+            {
+                int i = Data.upgradeIds.IndexOf(weaponId);
+                if (i < 0) { Data.upgradeIds.Add(weaponId); Data.upgradeLevels.Add(1); }
+                else Data.upgradeLevels[i]++;
+            }
             Save();
             return true;
         }
@@ -271,6 +312,8 @@ namespace Fishy
                 case GearSlot.Hook: return Data.hook;
                 case GearSlot.Hat: return Data.hat;
                 case GearSlot.Outfit: return Data.outfit;
+                case GearSlot.Weapon: return Data.weapon;
+                case GearSlot.Bait: return Data.bait;
                 default: return Data.boat;
             }
         }
@@ -306,6 +349,8 @@ namespace Fishy
                 case GearSlot.Hat: Data.hat = g.Id; break;
                 case GearSlot.Outfit: Data.outfit = g.Id; break;
                 case GearSlot.Boat: Data.boat = g.Id; break;
+                case GearSlot.Weapon: Data.weapon = g.Id; break;
+                case GearSlot.Bait: Data.bait = g.Id; break;
             }
             Save();
         }
@@ -318,7 +363,47 @@ namespace Fishy
         public static int HookTier => Mathf.RoundToInt(Equipped(GearSlot.Hook).Power);
         public static float BiteWindowBonus => 0.15f * HookTier;
         public static float PerfectWindowBonus => 0.06f * HookTier;
-        public static float FishStartStamina => 1f - 0.08f * HookTier;
+        public static float FishStartStamina => (1f - 0.08f * HookTier) * Bait.FishStamina;
+
+        // ---------- bait ----------
+
+        /// <summary>What a bait does to the fish.</summary>
+        public class BaitInfo
+        {
+            public float Notice = 9f;              // metres a fish will come from
+            public int NibblesMin = 1, NibblesMax = 3;
+            public float Perch = 1f, Grouper = 1f, Bass = 1f;   // how much each fish wants it
+            public float FishStamina = 1f;         // fish start this fresh on the line
+            public float Coins = 1f;
+        }
+
+        static readonly BaitInfo Bread = new BaitInfo();
+        static readonly BaitInfo Worms = new BaitInfo { Notice = 12f, NibblesMin = 0, NibblesMax = 2 };
+        static readonly BaitInfo Cheese = new BaitInfo { Notice = 10f, Perch = 0.5f, Grouper = 3f, Bass = 0.8f };
+        static readonly BaitInfo Spinner = new BaitInfo { Notice = 13f, Perch = 0.15f, Grouper = 1f, Bass = 2.5f };
+        static readonly BaitInfo Chum = new BaitInfo { Notice = 15f, NibblesMin = 0, NibblesMax = 1, Perch = 0.4f, Grouper = 1.5f, Bass = 3f, FishStamina = 1.3f, Coins = 1.5f };
+
+        public static BaitInfo Bait
+        {
+            get
+            {
+                switch (EquippedId(GearSlot.Bait))
+                {
+                    case "bait.worms": return Worms;
+                    case "bait.cheese": return Cheese;
+                    case "bait.spinner": return Spinner;
+                    case "bait.chum": return Chum;
+                    default: return Bread;
+                }
+            }
+        }
+
+        /// <summary>How much this fish wants the current bait (spawn weight and bite chance both use it).</summary>
+        public static float BaitAppeal(FishSpec s)
+        {
+            var b = Bait;
+            return s == FishSpec.BruiserBass ? b.Bass : s == FishSpec.GrumpyGrouper ? b.Grouper : b.Perch;
+        }
 
         /// <summary>Coat colour: the outfit's, or the fisher's own for the classic coat.</summary>
         public static Color CoatFor(FisherKind kind)

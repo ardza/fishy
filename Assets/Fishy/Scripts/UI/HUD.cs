@@ -67,7 +67,7 @@ namespace Fishy
                 $"The {Player.Kind}  ·  Lv {Progression.PlayerLevel}  ·  Snacks ×{stats.Snacks}", small);
 
             string swap = $"   [{GameInput.Label("swap")}] swap";
-            string mode = Player.Mode == PlayerMode.Rod ? "ROD" + swap : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + swap;
+            string mode = Player.Mode == PlayerMode.Rod ? "ROD · " + Progression.Equipped(GearSlot.Bait).Name.ToUpper() + swap : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + swap;
             Chip(new Rect(x, y + 92 * s, 360 * s, 34 * s), mode, Player.Mode == PlayerMode.Rod ? Color.white : coat);
 
             // ---- Top right: catch score

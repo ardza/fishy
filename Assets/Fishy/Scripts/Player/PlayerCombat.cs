@@ -65,10 +65,10 @@ namespace Fishy
         {
             pc = GetComponent<PlayerController>();
             stats = GetComponent<PlayerStats>();
-            w = WeaponStats.For(FisherKind.Harpooner);
+            w = WeaponStats.Current(FisherKind.Harpooner);
         }
 
-        public void SetWeapon(FisherKind kind) => w = WeaponStats.For(kind);
+        public void SetWeapon(FisherKind kind) => w = WeaponStats.Current(kind);
 
         void Update()
         {
@@ -171,7 +171,7 @@ namespace Fishy
                 if (f == null || !f.CanBeHit || hitThisSwing.Contains(f)) continue;
                 hitThisSwing.Add(f);
                 float dmg = (heavy ? w.HeavyDamage : w.LightDamage) * Progression.DamageMultiplier(pc.Kind);
-                f.TakeHit(dmg, transform.position, w.Knockback * (heavy ? 1.6f : 1f), heavy);
+                f.TakeHit(dmg, transform.position, w.Knockback * (heavy ? 1.6f : 1f), heavy, w.PoiseBreak);
                 any = true;
             }
             if (any)

@@ -196,8 +196,15 @@ namespace Fishy
                 if (r == null || !r.WantsFish) continue;
                 Vector3 to = r.BobberPosition - transform.position;
                 to.y = 0f;
-                if (to.magnitude < 9f && r.TryClaim(this))
+                if (to.magnitude < Progression.Bait.Notice && r.WantsFish)
                 {
+                    // Not every fish likes every bait: a fish that turns its nose up swims off for a bit.
+                    if (Random.value > Mathf.Min(1f, Progression.BaitAppeal(Spec)))
+                    {
+                        scaredUntil = Time.time + Random.Range(3f, 6f);
+                        return;
+                    }
+                    if (!r.TryClaim(this)) continue;
                     rod = r;
                     Current = State.Approach;
                     return;
@@ -213,7 +220,7 @@ namespace Fishy
             if ((transform.position - p).sqrMagnitude < 0.3f)
             {
                 Current = State.Nibble;
-                nibblesLeft = Random.Range(1, 4);
+                nibblesLeft = Random.Range(Progression.Bait.NibblesMin, Progression.Bait.NibblesMax + 1);
                 timer = Random.Range(0.7f, 1.5f);
             }
         }
@@ -395,7 +402,10 @@ namespace Fishy
             rb.MoveRotation(Quaternion.LookRotation(f));
         }
 
-        public void TakeHit(float damage, Vector3 from, float knockback, bool heavy)
+        public void TakeHit(float damage, Vector3 from, float knockback, bool heavy) => TakeHit(damage, from, knockback, heavy, 1f);
+
+        /// <param name="poiseMult">How hard this weapon breaks poise (a frying pan staggers fast).</param>
+        public void TakeHit(float damage, Vector3 from, float knockback, bool heavy, float poiseMult)
         {
             if (!CanBeHit) return;
             Health -= damage;
@@ -418,7 +428,7 @@ namespace Fishy
 
             if (Spec.Aggressive && Current == State.Land)
             {
-                poise -= damage * (heavy ? 1.5f : 1f);
+                poise -= damage * (heavy ? 1.5f : 1f) * poiseMult;
                 if (poise <= 0f)
                 {
                     // Staggered: knocked over, flops for a moment.
@@ -443,8 +453,9 @@ namespace Fishy
             rb.isKinematic = true;
             rb.interpolation = RigidbodyInterpolation.None;
             col.enabled = false;
-            GameState.AddCatch(Spec.Name, Spec.Value);
-            Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{Spec.Value} coins", Toon.Yellow, 0.9f);
+            int value = Mathf.RoundToInt(Spec.Value * Progression.Bait.Coins);
+            GameState.AddCatch(Spec.Name, value);
+            Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{value} coins", Toon.Yellow, 0.9f);
             Sfx.At(Sfx.S.Coin, transform.position);
             Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
         }

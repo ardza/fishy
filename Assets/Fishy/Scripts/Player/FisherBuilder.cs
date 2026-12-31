@@ -17,6 +17,45 @@ namespace Fishy
         public float HeavyWindup;
         public float Recovery;     // seconds after the hit before you can act
         public float Knockback;
+        public float PoiseBreak;   // multiplies poise damage (1 = normal)
+        public string Id;
+
+        /// <summary>The weapon this fisher fights with right now: their own, or one bought at the shack.</summary>
+        public static WeaponStats Current(FisherKind kind) => ForId(Progression.EquippedId(GearSlot.Weapon), kind);
+
+        public static WeaponStats ForId(string id, FisherKind kind)
+        {
+            WeaponStats w;
+            switch (id)
+            {
+                case "weapon.pan":
+                    w = new WeaponStats { Name = "Cast-Iron Pan", Range = 1.4f, LightDamage = 8, HeavyDamage = 20,
+                        LightCost = 7, HeavyCost = 18, LightWindup = 0.1f, HeavyWindup = 0.32f, Recovery = 0.16f, Knockback = 4f, PoiseBreak = 1.9f };
+                    break;
+                case "weapon.oar":
+                    w = new WeaponStats { Name = "Canoe Oar", Range = 2.9f, LightDamage = 10, HeavyDamage = 25,
+                        LightCost = 12, HeavyCost = 26, LightWindup = 0.2f, HeavyWindup = 0.5f, Recovery = 0.3f, Knockback = 9f, PoiseBreak = 1f };
+                    break;
+                case "weapon.mackerel":
+                    w = new WeaponStats { Name = "Frozen Mackerel", Range = 1.7f, LightDamage = 11, HeavyDamage = 24,
+                        LightCost = 6, HeavyCost = 16, LightWindup = 0.11f, HeavyWindup = 0.3f, Recovery = 0.17f, Knockback = 3f, PoiseBreak = 1.2f };
+                    break;
+                case "weapon.tuna":
+                    w = new WeaponStats { Name = "Frozen Tuna", Range = 2.3f, LightDamage = 21, HeavyDamage = 54,
+                        LightCost = 22, HeavyCost = 44, LightWindup = 0.35f, HeavyWindup = 0.8f, Recovery = 0.45f, Knockback = 11f, PoiseBreak = 1.4f };
+                    break;
+                case "weapon.swordfish":
+                    w = new WeaponStats { Name = "Swordfish Bill", Range = 2.8f, LightDamage = 14, HeavyDamage = 32,
+                        LightCost = 10, HeavyCost = 24, LightWindup = 0.13f, HeavyWindup = 0.4f, Recovery = 0.2f, Knockback = 4f, PoiseBreak = 0.8f };
+                    break;
+                default:
+                    w = For(kind);
+                    id = "weapon.own";
+                    break;
+            }
+            w.Id = id;
+            return w;
+        }
 
         public static WeaponStats For(FisherKind kind)
         {
@@ -27,21 +66,21 @@ namespace Fishy
                     {
                         Name = "Meat cleaver", Range = 1.5f, LightDamage = 9, HeavyDamage = 22,
                         LightCost = 8, HeavyCost = 22, LightWindup = 0.1f, HeavyWindup = 0.35f,
-                        Recovery = 0.18f, Knockback = 3f
+                        Recovery = 0.18f, Knockback = 3f, PoiseBreak = 1f, Id = "weapon.own"
                     };
                 case FisherKind.Anchor:
                     return new WeaponStats
                     {
                         Name = "Anchor greatsword", Range = 2.1f, LightDamage = 18, HeavyDamage = 45,
                         LightCost = 20, HeavyCost = 40, LightWindup = 0.3f, HeavyWindup = 0.7f,
-                        Recovery = 0.4f, Knockback = 9f
+                        Recovery = 0.4f, Knockback = 9f, PoiseBreak = 1.3f, Id = "weapon.own"
                     };
                 default:
                     return new WeaponStats
                     {
                         Name = "Rusty harpoon", Range = 2.6f, LightDamage = 11, HeavyDamage = 28,
                         LightCost = 12, HeavyCost = 28, LightWindup = 0.18f, HeavyWindup = 0.5f,
-                        Recovery = 0.28f, Knockback = 5f
+                        Recovery = 0.28f, Knockback = 5f, PoiseBreak = 1f, Id = "weapon.own"
                     };
             }
         }
@@ -147,7 +186,7 @@ namespace Fishy
             rig.RodTip = FisherModel.Find(rod, "RodTip");
 
             // Weapon in the right hand
-            rig.Weapon = BuildWeapon(rightHand, kind, 70f).gameObject;
+            rig.Weapon = BuildWeapon(rightHand, kind, 70f, Progression.EquippedId(GearSlot.Weapon)).gameObject;
             rig.Weapon.SetActive(false);
 
             return rig;
@@ -204,7 +243,7 @@ namespace Fishy
             rig.Crank = BuildRod(rod, Progression.EquippedId(GearSlot.Rod), Progression.EquippedId(GearSlot.Reel), FisherModel.ModelScale);
             rig.Rod = rod.gameObject;
             rig.RodTip = FisherModel.Find(rod, "RodTip");
-            rig.Weapon = BuildWeapon(rig.Grip, kind, 0f).gameObject;
+            rig.Weapon = BuildWeapon(rig.Grip, kind, 0f, Progression.EquippedId(GearSlot.Weapon)).gameObject;
             rig.Weapon.SetActive(false);
 
             var animator = model.GetComponent<Animator>();
@@ -350,11 +389,13 @@ namespace Fishy
             return pivot;
         }
 
-        static Transform BuildWeapon(Transform hand, FisherKind kind, float tilt)
+        static Transform BuildWeapon(Transform hand, FisherKind kind, float tilt, string weaponId)
         {
             // Weapons are built along local +Y. The hanging hand's +Y points back up the arm,
-            // so the weapon is tilted +70 degrees to point forward and up.
+            // so the weapon is tilted +70 degrees to point forward and up. Flat faces lie in the
+            // Y-Z plane (thin along X), so they meet the fish face-on in a swing.
             var w = Toon.Empty("Weapon", hand, Vector3.zero, new Vector3(tilt, 0f, 0f));
+            if (BuildShopWeapon(w, weaponId)) return w;
             switch (kind)
             {
                 case FisherKind.Gutter:
@@ -377,6 +418,64 @@ namespace Fishy
                     break;
             }
             return w;
+        }
+
+        /// <summary>A frozen fish held by the tail: fork below the fist, body up +Y, snout at the far end; back toward +Z.</summary>
+        static void FishOnAStick(Transform w, float len, float g, Color back, Color belly, bool stripes, bool finlets)
+        {
+            foreach (float sz in new[] { -1f, 1f })
+                Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, -0.04f * len, sz * 0.035f * len), new Vector3(0.015f, 0.14f * len, 0.05f * len), back, new Vector3(-sz * 35f, 0f, 0f));
+            Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.06f * len, 0f), new Vector3(g * 0.35f, 0.18f * len, g * 0.4f), back);
+            Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.48f * len, 0f), new Vector3(g, 0.7f * len, g * 1.15f), back);
+            Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.5f * len, -g * 0.22f), new Vector3(g * 0.9f, 0.6f * len, g * 0.9f), belly);
+            Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.8f * len, 0f), new Vector3(g * 0.7f, 0.25f * len, g * 0.8f), back);
+            Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 0.5f * len, g * 0.55f), new Vector3(0.012f, 0.18f * len, g * 0.45f), back, new Vector3(25f, 0f, 0f));
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                Toon.Part(PrimitiveType.Sphere, w, new Vector3(sx * g * 0.3f, 0.78f * len, g * 0.12f), Vector3.one * g * 0.22f, Color.white);
+                Toon.Part(PrimitiveType.Sphere, w, new Vector3(sx * g * 0.4f, 0.78f * len, g * 0.13f), Vector3.one * g * 0.08f, Toon.Ink);
+            }
+            if (stripes)
+                for (int i = 0; i < 4; i++)
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, (0.3f + i * 0.1f) * len, g * 0.5f), new Vector3(g * 0.42f, 0.012f, 0.03f), Toon.Hex("2E4756"), new Vector3(0f, 0f, i % 2 == 0 ? 12f : -12f));
+            if (finlets)
+                for (int i = 0; i < 3; i++)
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, (0.17f + i * 0.06f) * len, g * 0.28f), new Vector3(0.01f, 0.03f * len, 0.03f * len), Toon.Hex("E0B84A"), new Vector3(30f, 0f, 0f));
+        }
+
+        /// <summary>The weapons any fisher can buy. Returns false for the fisher's own weapon.</summary>
+        static bool BuildShopWeapon(Transform w, string id)
+        {
+            switch (id)
+            {
+                case "weapon.pan":
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.14f, 0f), new Vector3(0.045f, 0.16f, 0.045f), Toon.Hex("5A3A2A"));
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.5f, 0f), new Vector3(0.4f, 0.035f, 0.4f), Toon.DarkSteel, new Vector3(0f, 0f, 90f));
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0.012f, 0.5f, 0f), new Vector3(0.32f, 0.03f, 0.32f), Toon.Hex("4A4F57"), new Vector3(0f, 0f, 90f));
+                    return true;
+                case "weapon.oar":
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.8f, 0f), new Vector3(0.045f, 0.9f, 0.045f), Toon.Wood);
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.9f, 0f), new Vector3(0.035f, 0.55f, 0.22f), Toon.Hex("C9A46A"));
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.6f, 0f), new Vector3(0.04f, 0.08f, 0.16f), Toon.Hex("B23A2E"));
+                    Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, -0.1f, 0f), Vector3.one * 0.09f, Toon.Wood);
+                    return true;
+                case "weapon.mackerel":
+                    FishOnAStick(w, 0.75f, 0.12f, Toon.Hex("6F93A8"), Toon.Hex("DDE8EC"), true, false);
+                    return true;
+                case "weapon.tuna":
+                    FishOnAStick(w, 1.5f, 0.26f, Toon.Hex("3E5A78"), Toon.Hex("CFD8DC"), false, true);
+                    return true;
+                case "weapon.swordfish":
+                    Toon.Part(PrimitiveType.Cylinder, w, new Vector3(0f, 0.12f, 0f), new Vector3(0.05f, 0.14f, 0.05f), Toon.Ink);
+                    Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.36f, 0f), new Vector3(0.15f, 0.2f, 0.17f), Toon.Hex("4A5E7A"));
+                    Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 0.36f, -0.03f), new Vector3(0.13f, 0.17f, 0.12f), Toon.Hex("C9D3D8"));
+                    foreach (float sx in new[] { -1f, 1f })
+                        Toon.Part(PrimitiveType.Sphere, w, new Vector3(sx * 0.065f, 0.42f, 0.03f), Vector3.one * 0.05f, Color.white);
+                    Toon.Part(PrimitiveType.Cube, w, new Vector3(0f, 1.15f, 0f), new Vector3(0.035f, 1.4f, 0.05f), Toon.Hex("D8D0BC"));
+                    Toon.Part(PrimitiveType.Sphere, w, new Vector3(0f, 1.86f, 0f), new Vector3(0.03f, 0.06f, 0.04f), Toon.Hex("D8D0BC"));
+                    return true;
+            }
+            return false;
         }
     }
 }

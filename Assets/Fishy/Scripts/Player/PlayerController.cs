@@ -75,7 +75,8 @@ namespace Fishy
         string builtLook;
 
         static string LookKey() => Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit)
-                                  + Progression.EquippedId(GearSlot.Rod) + Progression.EquippedId(GearSlot.Reel);
+                                  + Progression.EquippedId(GearSlot.Rod) + Progression.EquippedId(GearSlot.Reel)
+                                  + Progression.EquippedId(GearSlot.Weapon);
 
         public void Rebuild(FisherKind kind)
         {
@@ -139,7 +140,7 @@ namespace Fishy
             {
                 Rebuild((FisherKind)pick);
                 if (Progression.Data != null) { Progression.Data.fisher = pick; Progression.Save(); }
-                var w = WeaponStats.For(Kind);
+                var w = WeaponStats.Current(Kind);
                 GameState.Say($"The {Kind}: {w.Name}", FisherBuilder.CoatColor(Kind));
             }
 
