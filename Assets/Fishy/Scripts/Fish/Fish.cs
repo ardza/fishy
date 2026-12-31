@@ -236,9 +236,31 @@ namespace Fishy
             if (Spec.Aggressive) GameState.Say($"The {Spec.Name} wants to fight!", Toon.Red);
         }
 
+        bool wasGrounded;
+        float lastVy, landSquash;
+
+        /// <summary>Stretch in the air, squash on landing, puff of sand.</summary>
+        void SquashAndStretch(float dt)
+        {
+            bool g = Grounded();
+            float vy = rb.linearVelocity.y;
+            if (g && !wasGrounded && lastVy < -1.5f)
+            {
+                landSquash = 1f;
+                Juice.Dust(transform.position, 3, 0.18f + Spec.Length * 0.1f);
+            }
+            wasGrounded = g;
+            lastVy = vy;
+            landSquash = Mathf.MoveTowards(landSquash, 0f, dt * 5f);
+            if (phase == LandPhase.Telegraph || phase == LandPhase.Cooldown) return;
+            float st = Mathf.Clamp(Mathf.Abs(vy) * 0.05f, 0f, 0.22f) - landSquash * 0.35f;
+            visual.localScale = new Vector3(1f - st * 0.5f, 1f + st, 1f - st * 0.5f);
+        }
+
         void LandUpdate(float dt)
         {
             visual.localRotation = Quaternion.Slerp(visual.localRotation, Quaternion.identity, 10f * dt);
+            SquashAndStretch(dt);
             if (World.IsInWater(transform.position))
             {
                 ReturnToSea($"The {Spec.Name} flopped back into the sea!");
@@ -292,6 +314,7 @@ namespace Fishy
                         phaseT = 0.6f;
                         lungeHit = false;
                         rb.linearVelocity = transform.forward * Spec.LungeSpeed + Vector3.up * 3f;
+                        Juice.Dust(transform.position, 5, 0.3f);
                     }
                     break;
 
@@ -344,6 +367,9 @@ namespace Fishy
             dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
             rb.AddForce(dir * knockback / Mathf.Max(0.6f, Spec.Length) + Vector3.up * 2f, ForceMode.VelocityChange);
             Splash.Spawn(transform.position + Vector3.up * 0.3f, 0.3f + Spec.Length * 0.2f, Color.white);
+            Juice.Pow(transform.position + Vector3.up * 0.6f, Juice.HitWord(heavy), heavy ? Toon.Orange : Toon.Yellow, heavy ? 1.3f : 1f);
+            Juice.Sparks(transform.position + Vector3.up * 0.3f, heavy ? Toon.Orange : Toon.Yellow, heavy ? 9 : 5);
+            Juice.Shake(heavy ? 0.35f : 0.15f);
 
             if (Health <= 0f)
             {
@@ -365,6 +391,7 @@ namespace Fishy
                     rb.constraints = RigidbodyConstraints.None;
                     rb.AddTorque(Random.onUnitSphere * 8f, ForceMode.VelocityChange);
                     GameState.Say("Staggered!", Toon.Yellow);
+                    Juice.Pow(transform.position + Vector3.up * 1.2f, "STAGGERED!", Toon.Lime, 1.1f);
                 }
             }
         }
@@ -377,6 +404,7 @@ namespace Fishy
             rb.interpolation = RigidbodyInterpolation.None;
             col.enabled = false;
             GameState.AddCatch(Spec.Name, Spec.Value);
+            Juice.Pow(transform.position + Vector3.up * 1.1f, $"+{Spec.Value} coins", Toon.Yellow, 0.9f);
             Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
         }
 

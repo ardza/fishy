@@ -30,7 +30,25 @@ namespace Fishy
         public static readonly Color Leaf = Hex("4CC96A");
 
         static Shader shader;
-        static readonly Dictionary<Color, Material> cache = new Dictionary<Color, Material>();
+        static bool triedToon;
+        static Shader toonShader;
+        static readonly Dictionary<(Color, bool), Material> cache = new Dictionary<(Color, bool), Material>();
+
+        /// <summary>The cartoon shader with ink outlines (Shaders/FishyToon.shader), or null if it can't run here.</summary>
+        public static Shader ToonShader
+        {
+            get
+            {
+                if (!triedToon)
+                {
+                    triedToon = true;
+                    var s = Shader.Find("Fishy/Toon");
+                    if (s != null && s.isSupported) toonShader = s;
+                    else Debug.LogWarning("Fishy: the toon shader didn't load, using URP/Lit instead.");
+                }
+                return toonShader;
+            }
+        }
 
         public static Color Hex(string hex)
         {
@@ -44,7 +62,8 @@ namespace Fishy
             {
                 if (shader == null)
                 {
-                    shader = Shader.Find("Universal Render Pipeline/Lit");
+                    shader = ToonShader;
+                    if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
                     if (shader == null) shader = Shader.Find("Standard");
                     if (shader == null) shader = Shader.Find("Diffuse");
                 }
@@ -53,18 +72,20 @@ namespace Fishy
         }
 
         /// <summary>A shared matte material for this colour.</summary>
-        public static Material Mat(Color c)
+        public static Material Mat(Color c, bool cube = false)
         {
-            if (cache.TryGetValue(c, out var m) && m != null) return m;
-            m = NewMat(c);
-            cache[c] = m;
+            if (cache.TryGetValue((c, cube), out var m) && m != null) return m;
+            m = NewMat(c, cube);
+            cache[(c, cube)] = m;
             return m;
         }
 
         /// <summary>A material this object owns, for things that flash or change colour.</summary>
-        public static Material NewMat(Color c)
+        public static Material NewMat(Color c, bool cube = false)
         {
             var m = new Material(LitShader) { color = c };
+            // Cubes push their outline out from the centre so the corners don't split.
+            if (m.HasProperty("_OutlineFromCenter")) m.SetFloat("_OutlineFromCenter", cube ? 1f : 0f);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.15f);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.15f);
@@ -95,7 +116,7 @@ namespace Fishy
             go.transform.localPosition = localPos;
             go.transform.localEulerAngles = localEuler;
             go.transform.localScale = localScale;
-            go.GetComponent<Renderer>().sharedMaterial = Mat(color);
+            go.GetComponent<Renderer>().sharedMaterial = Mat(color, type == PrimitiveType.Cube);
             return go;
         }
 

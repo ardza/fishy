@@ -151,6 +151,7 @@ namespace Fishy
                 if (Stats.TrySpend(DodgeCost))
                 {
                     dodgeT = 0f;
+                    Juice.Dust(transform.position, 5, 0.3f);
                     dodgeDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
                 }
             }
@@ -188,8 +189,22 @@ namespace Fishy
             vy = cc.isGrounded ? -2f : vy + Gravity * dt;
             cc.Move((horiz + Vector3.up * vy) * dt);
 
+            // Little dust puffs from the boots while running.
+            float run = new Vector3(horiz.x, 0f, horiz.z).magnitude;
+            if (run > 2f && cc.isGrounded)
+            {
+                stepDust -= dt * run;
+                if (stepDust <= 0f)
+                {
+                    stepDust = 2.2f;
+                    Juice.Dust(transform.position - transform.forward * 0.2f, 1, 0.18f);
+                }
+            }
+
             Animate(horiz, dt);
         }
+
+        float stepDust;
 
         bool RodIdle => Rod == null || Rod.IsIdle;
         bool CombatBusy => Combat != null && Combat.Busy;

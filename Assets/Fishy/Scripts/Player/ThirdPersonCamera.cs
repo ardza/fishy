@@ -31,9 +31,12 @@ namespace Fishy
             if (Target != null) yaw = Target.eulerAngles.y;
         }
 
+        Vector3 lastShake;
+
         void LateUpdate()
         {
             if (Target == null) return;
+            transform.position -= lastShake;
 
             if (Shop.Blocking) return;
 
@@ -80,6 +83,8 @@ namespace Fishy
 
             transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-Smooth * Time.deltaTime));
             transform.rotation = Quaternion.LookRotation(pivot - transform.position + rot * Vector3.forward * 2f);
+            lastShake = Juice.ShakeOffset(transform);
+            transform.position += lastShake;
         }
 
         /// <summary>Camera's flat forward and right, for movement.</summary>

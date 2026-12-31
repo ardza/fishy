@@ -216,6 +216,7 @@ namespace Fishy
             {
                 Hooked.Stamina *= 0.7f;
                 GameState.Say("Perfect hook!", Toon.Lime);
+                Juice.Pow(Hooked.transform.position + Vector3.up * 1.2f, "PERFECT!", Toon.Lime, 1.2f);
             }
             else GameState.Say("Hooked!", Color.white);
 
@@ -278,6 +279,8 @@ namespace Fishy
                 Hooked = null;
                 f.Escape();
                 GameInput.Rumble(1f, 1f, 0.35f);
+                Juice.Pow(transform.position + transform.forward * 2f + Vector3.up * 2f, "SNAP!", Toon.Red, 1.3f);
+                Juice.Shake(0.3f);
                 Cancel("SNAP! The line broke.");
                 return;
             }
@@ -353,6 +356,8 @@ namespace Fishy
             LastYankFrame = Time.frameCount;
             f.Yank(land);
             GameInput.Rumble(0.8f, 0.4f, 0.25f);
+            Juice.Pow(f.transform.position + Vector3.up * 1.2f, "YOINK!", Toon.Yellow, 1.3f);
+            Juice.Shake(0.2f);
             DestroyBobber();
             Current = State.Recover;
             timer = 0.5f;

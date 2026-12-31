@@ -21,6 +21,7 @@ namespace Fishy
         {
             GameState.Reset();
             Progression.Load();
+            Look.ApplyGlobals();
             BuildWorld();
             var player = BuildPlayer(new Vector3(0f, 0.1f, -3f));
             var cam = SetUpCamera(player);
@@ -55,9 +56,8 @@ namespace Fishy
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("E8C46F"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
             // Sea floor and water surface
             Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.SeabedY - 0.5f, 30f), new Vector3(90f, 1f, 60f), Toon.DeepSea, default, true, "Seabed");
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.WaterSurfaceY - 0.05f, 31f), new Vector3(140f, 0.1f, 62f), Toon.Sea, default, false, "Water");
-            // White foam line
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.WaterSurfaceY + 0.01f, World.ShoreZ + 0.4f), new Vector3(90f, 0.04f, 0.5f), Color.white, default, false, "Foam");
+            Look.BuildSea(world);
+            Look.BuildClouds(world);
 
             // Invisible walls: keep fishers on the beach. Bobbers and fish ignore the shore wall.
             var wall = new GameObject("Shore Wall");
@@ -84,29 +84,6 @@ namespace Fishy
             Crate(world, new Vector3(4.3f, 0f, -6.5f));
             Crate(world, new Vector3(3.9f, 0.8f, -6.2f));
 
-            // Sky
-            var cam = Camera.main;
-            RenderSettings.fog = true;
-            RenderSettings.fogColor = Toon.Sky;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 35f;
-            RenderSettings.fogEndDistance = 90f;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.72f, 0.74f, 0.8f);
-
-            // Sun
-            Light sun = null;
-            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (l.type == LightType.Directional) { sun = l; break; }
-            if (sun == null)
-            {
-                sun = new GameObject("Sun").AddComponent<Light>();
-                sun.type = LightType.Directional;
-            }
-            sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            sun.color = new Color(1f, 0.96f, 0.88f);
-            sun.intensity = 1.25f;
-            sun.shadows = LightShadows.Soft;
         }
 
         static void Wall(Transform parent, Vector3 pos, Vector3 size)
@@ -194,8 +171,7 @@ namespace Fishy
                 cam = go.AddComponent<Camera>();
                 go.AddComponent<AudioListener>();
             }
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Toon.Sky;
+            Look.SetUpSkyAndSun(cam);
             cam.fieldOfView = 55f;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 200f;
