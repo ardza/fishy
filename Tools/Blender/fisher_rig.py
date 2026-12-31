@@ -524,7 +524,7 @@ def reel(p):
     return pose
 
 def yank(p):
-    up = {"UpperArm.R": (-160, 0, -10), "ForeArm.R": (-40, 0, 0), "Hand.R": (20, 0, 0), "UpperArm.L": (-150, 0, 15), "ForeArm.L": (-40, 0, 0),
+    up = {"UpperArm.R": (-170, 0, 32), "ForeArm.R": (-40, 0, 0), "Hand.R": (20, 0, 0), "UpperArm.L": (-160, 0, -34), "ForeArm.L": (-45, 0, 0),
           "Chest": (18, 0, 0), "Hips": (8, 0, 0), "Head": (-10, 0, 0), "Thigh.L": (-20, 0, 0), "Thigh.R": (15, 0, 0), "Shin.L": (15, 0, 0), "loc": (0, -0.05, 0)}
     hold = rod_hold(0)
     if p < 0.35: return lerp_pose(hold, up, ease(p / 0.35))
@@ -770,7 +770,7 @@ if PREVIEW:
             base = Vector((0, -travel, 1.2))
             off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else (Vector((0.0, -4.6, 0.1)) if os.environ.get("FRONT") else Vector((2.9, -3.7, 0.1)))
             if os.environ.get("CLOSE"):   # close-up on the hands
-                base = Vector((0.0, -travel - 0.25, 1.38)); off = Vector((float(os.environ.get("CLOSE")), -1.7, 0.15))
+                base = Vector((0.0, -travel - 0.25, 1.5)); off = Vector((float(os.environ.get("CLOSE")), -2.1, 0.12))
             cam.location = base + off
             cam.rotation_euler = (base - cam.location).to_track_quat('-Z', 'Y').to_euler()
             sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if (STILL or SHEET) else f"{PREVIEW}/f_{fr:04d}.png"
