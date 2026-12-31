@@ -1,0 +1,183 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace Fishy
+{
+    /// <summary>
+    /// One place for every control, so the game works whichever input setting the Unity project uses
+    /// (new Input System package, old Input Manager, or both). Keyboard and mouse always work;
+    /// a gamepad works too when the new Input System is active.
+    ///
+    /// Rod mode:   LMB / RT hold to charge, release to cast, LMB / RT to strike and hold to reel,
+    ///             A-D / left stick to fight the pull, Space / A to yank.
+    /// Fight mode: LMB / RB light, hold LMB / RT heavy, RMB / LB block, Space / B dodge, F / X snack.
+    /// Q / Y swaps rod and weapon. 1-3 picks a fisher. Esc frees the mouse.
+    /// </summary>
+    public static class GameInput
+    {
+        public static Vector2 Move
+        {
+            get
+            {
+                Vector2 v = Vector2.zero;
+#if ENABLE_INPUT_SYSTEM
+                var k = Keyboard.current;
+                if (k != null)
+                {
+                    if (k.aKey.isPressed || k.leftArrowKey.isPressed) v.x -= 1;
+                    if (k.dKey.isPressed || k.rightArrowKey.isPressed) v.x += 1;
+                    if (k.sKey.isPressed || k.downArrowKey.isPressed) v.y -= 1;
+                    if (k.wKey.isPressed || k.upArrowKey.isPressed) v.y += 1;
+                }
+                var g = Gamepad.current;
+                if (g != null && g.leftStick.ReadValue().sqrMagnitude > 0.04f) v = g.leftStick.ReadValue();
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) v.x -= 1;
+                if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) v.x += 1;
+                if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) v.y -= 1;
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) v.y += 1;
+#endif
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+
+        /// <summary>Camera turn this frame, in degrees.</summary>
+        public static Vector2 Look
+        {
+            get
+            {
+                Vector2 v = Vector2.zero;
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                if (m != null && Cursor.lockState == CursorLockMode.Locked) v += m.delta.ReadValue() * 0.12f;
+                var g = Gamepad.current;
+                if (g != null) v += g.rightStick.ReadValue() * 180f * Time.deltaTime;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+                if (Cursor.lockState == CursorLockMode.Locked)
+                    v += new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2f;
+#endif
+                return v;
+            }
+        }
+
+        // --- Primary: LMB / right trigger (cast, strike, reel, attack)
+        public static bool PrimaryDown => MouseDown(0) || PadDown(PadButton.RightTrigger) || PadDown(PadButton.RightShoulder);
+        public static bool PrimaryHeld => MouseHeld(0) || PadHeld(PadButton.RightTrigger) || PadHeld(PadButton.RightShoulder);
+        public static bool PrimaryUp => MouseUp(0) || PadUp(PadButton.RightTrigger) || PadUp(PadButton.RightShoulder);
+        /// <summary>The trigger means "heavy" right away on a gamepad.</summary>
+        public static bool HeavyButtonDown => PadDown(PadButton.RightTrigger);
+
+        // --- Secondary: RMB / left shoulder / left trigger (aim, block)
+        public static bool SecondaryHeld => MouseHeld(1) || PadHeld(PadButton.LeftShoulder) || PadHeld(PadButton.LeftTrigger);
+
+        public static bool DodgeOrYankDown => KeyDown(KeyCode.Space) || PadDown(PadButton.South) || PadDown(PadButton.East);
+        public static bool SwapDown => KeyDown(KeyCode.Q) || PadDown(PadButton.North);
+        public static bool SnackDown => KeyDown(KeyCode.F) || PadDown(PadButton.West);
+        public static bool HelpDown => KeyDown(KeyCode.H) || PadDown(PadButton.Select);
+        public static bool EscapeDown => KeyDown(KeyCode.Escape);
+
+        /// <summary>1, 2 or 3 pressed this frame picks a fisher; -1 if none.</summary>
+        public static int FisherPick
+        {
+            get
+            {
+                if (KeyDown(KeyCode.Alpha1)) return 0;
+                if (KeyDown(KeyCode.Alpha2)) return 1;
+                if (KeyDown(KeyCode.Alpha3)) return 2;
+                return -1;
+            }
+        }
+
+        enum PadButton { South, East, West, North, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, Select }
+
+        static bool KeyDown(KeyCode key)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = Keyboard.current;
+            if (k == null) return false;
+            switch (key)
+            {
+                case KeyCode.Space: return k.spaceKey.wasPressedThisFrame;
+                case KeyCode.Q: return k.qKey.wasPressedThisFrame;
+                case KeyCode.F: return k.fKey.wasPressedThisFrame;
+                case KeyCode.H: return k.hKey.wasPressedThisFrame;
+                case KeyCode.Escape: return k.escapeKey.wasPressedThisFrame;
+                case KeyCode.Alpha1: return k.digit1Key.wasPressedThisFrame;
+                case KeyCode.Alpha2: return k.digit2Key.wasPressedThisFrame;
+                case KeyCode.Alpha3: return k.digit3Key.wasPressedThisFrame;
+                default: return false;
+            }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(key);
+#else
+            return false;
+#endif
+        }
+
+        static bool MouseDown(int b)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var m = Mouse.current;
+            return m != null && (b == 0 ? m.leftButton : m.rightButton).wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetMouseButtonDown(b);
+#else
+            return false;
+#endif
+        }
+
+        static bool MouseHeld(int b)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var m = Mouse.current;
+            return m != null && (b == 0 ? m.leftButton : m.rightButton).isPressed;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetMouseButton(b);
+#else
+            return false;
+#endif
+        }
+
+        static bool MouseUp(int b)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var m = Mouse.current;
+            return m != null && (b == 0 ? m.leftButton : m.rightButton).wasReleasedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetMouseButtonUp(b);
+#else
+            return false;
+#endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static UnityEngine.InputSystem.Controls.ButtonControl Pad(PadButton b)
+        {
+            var g = Gamepad.current;
+            if (g == null) return null;
+            switch (b)
+            {
+                case PadButton.South: return g.buttonSouth;
+                case PadButton.East: return g.buttonEast;
+                case PadButton.West: return g.buttonWest;
+                case PadButton.North: return g.buttonNorth;
+                case PadButton.LeftShoulder: return g.leftShoulder;
+                case PadButton.RightShoulder: return g.rightShoulder;
+                case PadButton.LeftTrigger: return g.leftTrigger;
+                case PadButton.RightTrigger: return g.rightTrigger;
+                case PadButton.Select: return g.selectButton;
+            }
+            return null;
+        }
+        static bool PadDown(PadButton b) { var c = Pad(b); return c != null && c.wasPressedThisFrame; }
+        static bool PadHeld(PadButton b) { var c = Pad(b); return c != null && c.isPressed; }
+        static bool PadUp(PadButton b) { var c = Pad(b); return c != null && c.wasReleasedThisFrame; }
+#else
+        static bool PadDown(PadButton b) => false;
+        static bool PadHeld(PadButton b) => false;
+        static bool PadUp(PadButton b) => false;
+#endif
+    }
+}

@@ -1,0 +1,527 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Fishy
+{
+    /// <summary>
+    /// A fish. In the sea it wanders, notices a bobber, nibbles, then bites.
+    /// On the line the rod drives it. Yanked onto the sand, small fish flop back toward the sea
+    /// and big ones get up and fight with telegraphed lunges.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
+    public class Fish : MonoBehaviour
+    {
+        public enum State { Swim, Approach, Nibble, Biting, Hooked, Airborne, Land, Flee, Dead }
+        enum LandPhase { Flop, Stalk, Telegraph, Lunge, Cooldown }
+
+        public static readonly List<Fish> All = new List<Fish>();
+
+        public FishSpec Spec { get; private set; }
+        public State Current { get; private set; }
+        public float Stamina;
+        public float Health { get; private set; }
+        public bool CanBeHit => Current == State.Land || Current == State.Airborne;
+        public bool IsFighting => Current == State.Land && Spec.Aggressive;
+        public bool IsTelegraphing => Current == State.Land && phase == LandPhase.Telegraph;
+
+        Rigidbody rb;
+        Collider col;
+        Transform visual, tail;
+        Material bodyMat;
+        Vector3 swimTarget;
+        FishingRod rod;
+        float timer;
+        int nibblesLeft;
+        float scaredUntil;
+        float flashUntil;
+        float poise;
+        LandPhase phase;
+        float phaseT;
+        bool lungeHit;
+        float tailT;
+        float hopT;
+
+        // ---------- building ----------
+
+        public static Fish Spawn(FishSpec spec, Vector3 position)
+        {
+            var go = new GameObject(spec.Name);
+            go.transform.position = position;
+            go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+
+            var rb = go.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = true;
+            rb.mass = spec.Length * 4f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+            var cap = go.AddComponent<CapsuleCollider>();
+            cap.direction = 2;
+            cap.radius = spec.Length * 0.24f;
+            cap.height = spec.Length;
+
+            var f = go.AddComponent<Fish>();
+            f.Spec = spec;
+            f.rb = rb;
+            f.col = cap;
+            f.Build();
+            World.IgnoreShoreWall(cap);
+            return f;
+        }
+
+        void Build()
+        {
+            float L = Spec.Length;
+            visual = Toon.Empty("Visual", transform, Vector3.zero);
+            var body = Toon.Part(PrimitiveType.Sphere, visual, Vector3.zero, new Vector3(0.42f, 0.55f, 1f) * L, Spec.Body);
+            bodyMat = Toon.NewMat(Spec.Body);
+            body.GetComponent<Renderer>().sharedMaterial = bodyMat;
+            Toon.Part(PrimitiveType.Sphere, visual, new Vector3(0f, -0.1f, 0.05f) * L, new Vector3(0.36f, 0.35f, 0.8f) * L, Spec.Belly);
+
+            // Tail on a pivot so it can wag.
+            tail = Toon.Empty("Tail", visual, new Vector3(0f, 0f, -0.45f) * L);
+            Toon.Part(PrimitiveType.Cube, tail, new Vector3(0f, 0.12f, -0.14f) * L, new Vector3(0.04f, 0.3f, 0.22f) * L, Spec.Fin, new Vector3(35f, 0f, 0f));
+            Toon.Part(PrimitiveType.Cube, tail, new Vector3(0f, -0.12f, -0.14f) * L, new Vector3(0.04f, 0.3f, 0.22f) * L, Spec.Fin, new Vector3(-35f, 0f, 0f));
+
+            // Fins
+            Toon.Part(PrimitiveType.Cube, visual, new Vector3(0f, 0.28f, -0.05f) * L, new Vector3(0.03f, 0.18f, 0.45f) * L, Spec.Fin, new Vector3(-12f, 0f, 0f));
+            Toon.Part(PrimitiveType.Cube, visual, new Vector3(0.2f, -0.08f, 0.12f) * L, new Vector3(0.03f, 0.1f, 0.2f) * L, Spec.Fin, new Vector3(0f, 30f, 20f));
+            Toon.Part(PrimitiveType.Cube, visual, new Vector3(-0.2f, -0.08f, 0.12f) * L, new Vector3(0.03f, 0.1f, 0.2f) * L, Spec.Fin, new Vector3(0f, -30f, -20f));
+
+            // Big cartoon eyes on both sides
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Toon.Part(PrimitiveType.Sphere, visual, new Vector3(0.17f * s, 0.08f, 0.3f) * L, Vector3.one * 0.17f * L, Color.white);
+                Toon.Part(PrimitiveType.Sphere, visual, new Vector3(0.24f * s, 0.08f, 0.33f) * L, Vector3.one * 0.07f * L, Toon.Ink);
+                if (Spec.Aggressive)
+                {
+                    // Angry brow
+                    Toon.Part(PrimitiveType.Cube, visual, new Vector3(0.19f * s, 0.19f, 0.31f) * L, new Vector3(0.05f, 0.03f, 0.18f) * L, Toon.Ink, new Vector3(-25f * s, 0f, 0f));
+                }
+            }
+            // Lips
+            Toon.Part(PrimitiveType.Sphere, visual, new Vector3(0f, -0.04f, 0.49f) * L, new Vector3(0.14f, 0.07f, 0.06f) * L, Toon.Red);
+            if (Spec.Aggressive)
+            {
+                Toon.Part(PrimitiveType.Cube, visual, new Vector3(0.03f, -0.08f, 0.49f) * L, new Vector3(0.025f, 0.04f, 0.02f) * L, Color.white);
+                Toon.Part(PrimitiveType.Cube, visual, new Vector3(-0.03f, -0.08f, 0.49f) * L, new Vector3(0.025f, 0.04f, 0.02f) * L, Color.white);
+            }
+        }
+
+        void Awake()
+        {
+            if (rb == null) rb = GetComponent<Rigidbody>();
+        }
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        void Start()
+        {
+            Stamina = Spec.MaxStamina;
+            Health = Spec.Health;
+            Current = State.Swim;
+            swimTarget = World.RandomSeaPoint(Spec.Depth);
+        }
+
+        // ---------- per frame ----------
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            tailT += dt * (Current == State.Hooked || Current == State.Flee ? 22f : 9f);
+            if (tail != null) tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(tailT) * 25f, 0f);
+
+            switch (Current)
+            {
+                case State.Swim: SwimUpdate(dt); break;
+                case State.Approach: ApproachUpdate(dt); break;
+                case State.Nibble: NibbleUpdate(dt); break;
+                case State.Biting: HoverAt(BobberUnderPoint(), dt); break;
+                case State.Hooked: visual.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 18f) * 20f); break;
+                case State.Airborne: AirborneUpdate(); break;
+                case State.Land: LandUpdate(dt); break;
+                case State.Flee: FleeUpdate(dt); break;
+                case State.Dead: DeadUpdate(dt); break;
+            }
+
+            UpdateColor();
+        }
+
+        void SwimUpdate(float dt)
+        {
+            MoveToward(swimTarget, Spec.Speed, dt);
+            if ((transform.position - swimTarget).sqrMagnitude < 1f) swimTarget = World.RandomSeaPoint(Spec.Depth);
+
+            if (Time.time < scaredUntil) return;
+            foreach (var r in FishingRod.All)
+            {
+                if (r == null || !r.WantsFish) continue;
+                Vector3 to = r.BobberPosition - transform.position;
+                to.y = 0f;
+                if (to.magnitude < 9f && r.TryClaim(this))
+                {
+                    rod = r;
+                    Current = State.Approach;
+                    return;
+                }
+            }
+        }
+
+        void ApproachUpdate(float dt)
+        {
+            if (!RodStillMine()) { LoseInterest(); return; }
+            Vector3 p = BobberUnderPoint();
+            MoveToward(p, Spec.Speed * 0.7f, dt);
+            if ((transform.position - p).sqrMagnitude < 0.3f)
+            {
+                Current = State.Nibble;
+                nibblesLeft = Random.Range(1, 4);
+                timer = Random.Range(0.7f, 1.5f);
+            }
+        }
+
+        void NibbleUpdate(float dt)
+        {
+            if (!RodStillMine()) { LoseInterest(); return; }
+            HoverAt(BobberUnderPoint(), dt);
+            timer -= dt;
+            if (timer > 0f) return;
+            if (nibblesLeft > 0)
+            {
+                nibblesLeft--;
+                rod.OnNibble();
+                visual.localPosition = Vector3.forward * 0.15f; // little dart
+                timer = Random.Range(0.6f, 1.4f);
+            }
+            else
+            {
+                Current = State.Biting;
+                rod.OnBite(this);
+            }
+        }
+
+        void FleeUpdate(float dt)
+        {
+            MoveToward(swimTarget, Spec.Speed * 2.2f, dt);
+            timer -= dt;
+            if (timer <= 0f) Current = State.Swim;
+        }
+
+        void AirborneUpdate()
+        {
+            visual.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 25f) * 30f);
+            // Fell back into the sea
+            if (World.IsInWater(transform.position) && rb.linearVelocity.y < 0f) ReturnToSea("It splashed back into the sea!");
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (Current == State.Airborne && !World.IsOverWater(transform.position)) EnterLand();
+        }
+
+        // ---------- on land ----------
+
+        void EnterLand()
+        {
+            Current = State.Land;
+            Health = Spec.Health;
+            poise = Spec.Poise;
+            phase = LandPhase.Flop;
+            phaseT = Spec.Aggressive ? 1.2f : 999f;
+            hopT = 0.3f;
+            rb.constraints = RigidbodyConstraints.None;
+            rb.linearDamping = 0.3f;
+            rb.angularDamping = 2f;
+            if (Spec.Aggressive) GameState.Say($"The {Spec.Name} wants to fight!", Toon.Red);
+        }
+
+        void LandUpdate(float dt)
+        {
+            visual.localRotation = Quaternion.Slerp(visual.localRotation, Quaternion.identity, 10f * dt);
+            if (World.IsInWater(transform.position))
+            {
+                ReturnToSea($"The {Spec.Name} flopped back into the sea!");
+                return;
+            }
+
+            var player = NearestPlayer(out float dist);
+            phaseT -= dt;
+
+            switch (phase)
+            {
+                case LandPhase.Flop:
+                    hopT -= dt;
+                    if (hopT <= 0f && Grounded())
+                    {
+                        hopT = Random.Range(0.45f, 1f);
+                        // Flop, drifting toward the sea so small fish try to escape.
+                        Vector3 dir = new Vector3(Random.Range(-1f, 1f), 0f, 1.2f).normalized;
+                        rb.AddForce((Vector3.up * 3.5f + dir * 1.4f), ForceMode.VelocityChange);
+                        rb.AddTorque(Random.insideUnitSphere * 6f, ForceMode.VelocityChange);
+                    }
+                    if (Spec.Aggressive && phaseT <= 0f && Grounded()) StandUp();
+                    break;
+
+                case LandPhase.Stalk:
+                    FacePlayer(player, dt, 6f);
+                    hopT -= dt;
+                    if (player != null && dist > 2.5f && hopT <= 0f && Grounded())
+                    {
+                        hopT = 0.5f;
+                        rb.AddForce(transform.forward * 2.6f + Vector3.up * 2.2f, ForceMode.VelocityChange);
+                    }
+                    if (player != null && dist < 5.5f && phaseT <= 0f)
+                    {
+                        phase = LandPhase.Telegraph;
+                        phaseT = Spec.TelegraphTime;
+                    }
+                    break;
+
+                case LandPhase.Telegraph:
+                    FacePlayer(player, dt, 10f);
+                    // Wind up: rear back and shiver.
+                    float k = 1f - Mathf.Clamp01(phaseT / Spec.TelegraphTime);
+                    visual.localScale = new Vector3(1f + 0.15f * k, 1f + 0.15f * k, 1f - 0.3f * k);
+                    visual.localPosition = new Vector3(Mathf.Sin(Time.time * 70f) * 0.03f * k, 0f, -0.2f * k);
+                    if (phaseT <= 0f)
+                    {
+                        visual.localScale = Vector3.one;
+                        visual.localPosition = Vector3.zero;
+                        phase = LandPhase.Lunge;
+                        phaseT = 0.6f;
+                        lungeHit = false;
+                        rb.linearVelocity = transform.forward * Spec.LungeSpeed + Vector3.up * 3f;
+                    }
+                    break;
+
+                case LandPhase.Lunge:
+                    if (!lungeHit && player != null && dist < Spec.Length * 0.6f + 0.7f)
+                    {
+                        lungeHit = true;
+                        if (player.Stats.TakeHit(Spec.Damage, transform.position))
+                            player.Nudge((player.transform.position - transform.position).normalized * 6f);
+                    }
+                    if (phaseT <= 0f)
+                    {
+                        phase = LandPhase.Cooldown;
+                        phaseT = Random.Range(1f, 1.8f);
+                    }
+                    break;
+
+                case LandPhase.Cooldown:
+                    // The punish window: it pants and doesn't turn.
+                    visual.localScale = Vector3.one * (1f + Mathf.Sin(Time.time * 12f) * 0.04f);
+                    if (phaseT <= 0f)
+                    {
+                        visual.localScale = Vector3.one;
+                        phase = LandPhase.Stalk;
+                        phaseT = Random.Range(0.6f, 1.5f);
+                    }
+                    break;
+            }
+        }
+
+        void StandUp()
+        {
+            phase = LandPhase.Stalk;
+            phaseT = 1f;
+            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            rb.angularVelocity = Vector3.zero;
+            Vector3 f = transform.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
+            rb.MoveRotation(Quaternion.LookRotation(f));
+        }
+
+        public void TakeHit(float damage, Vector3 from, float knockback, bool heavy)
+        {
+            if (!CanBeHit) return;
+            Health -= damage;
+            flashUntil = Time.time + 0.12f;
+            Vector3 dir = transform.position - from;
+            dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
+            rb.AddForce(dir * knockback / Mathf.Max(0.6f, Spec.Length) + Vector3.up * 2f, ForceMode.VelocityChange);
+            Splash.Spawn(transform.position + Vector3.up * 0.3f, 0.3f + Spec.Length * 0.2f, Color.white);
+
+            if (Health <= 0f)
+            {
+                Die();
+                return;
+            }
+
+            if (Spec.Aggressive && Current == State.Land)
+            {
+                poise -= damage * (heavy ? 1.5f : 1f);
+                if (poise <= 0f)
+                {
+                    // Staggered: knocked over, flops for a moment.
+                    poise = Spec.Poise;
+                    phase = LandPhase.Flop;
+                    phaseT = 1.4f;
+                    visual.localScale = Vector3.one;
+                    visual.localPosition = Vector3.zero;
+                    rb.constraints = RigidbodyConstraints.None;
+                    rb.AddTorque(Random.onUnitSphere * 8f, ForceMode.VelocityChange);
+                    GameState.Say("Staggered!", Toon.Yellow);
+                }
+            }
+        }
+
+        void Die()
+        {
+            Current = State.Dead;
+            timer = 0.35f;
+            rb.isKinematic = true;
+            col.enabled = false;
+            GameState.AddCatch(Spec.Name, Spec.Value);
+            Splash.Spawn(transform.position, 0.8f + Spec.Length * 0.5f, Toon.Yellow);
+        }
+
+        void DeadUpdate(float dt)
+        {
+            timer -= dt;
+            transform.localScale = Vector3.one * Mathf.Max(0f, timer / 0.35f);
+            transform.position += Vector3.up * dt * 2f;
+            if (timer <= 0f) Destroy(gameObject);
+        }
+
+        // ---------- called by the rod ----------
+
+        public void Hook()
+        {
+            Current = State.Hooked;
+            Stamina = Spec.MaxStamina;
+        }
+
+        /// <summary>Drives the fish while it's on the line.</summary>
+        public void SetHookedPose(Vector3 position, Vector3 swimDir, float dt)
+        {
+            transform.position = Vector3.Lerp(transform.position, position, 1f - Mathf.Exp(-6f * dt));
+            swimDir.y = 0f;
+            if (swimDir.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(swimDir), 1f - Mathf.Exp(-6f * dt));
+        }
+
+        /// <summary>The fish gets away (line snapped, too slow, scared...).</summary>
+        public void Escape()
+        {
+            rod = null;
+            scaredUntil = Time.time + 8f;
+            Current = State.Flee;
+            timer = 2f;
+            swimTarget = World.ClampToSea(transform.position + new Vector3(Random.Range(-8f, 8f), 0f, 10f));
+            swimTarget.y = World.WaterSurfaceY - Spec.Depth;
+            visual.localRotation = Quaternion.identity;
+        }
+
+        public void LoseInterest()
+        {
+            rod = null;
+            Current = State.Swim;
+            scaredUntil = Time.time + 3f;
+        }
+
+        /// <summary>Launches the fish in an arc so it lands at landPoint.</summary>
+        public void Yank(Vector3 landPoint)
+        {
+            rod = null;
+            Current = State.Airborne;
+            rb.isKinematic = false;
+            rb.constraints = RigidbodyConstraints.None;
+            float T = 1.1f;
+            Vector3 v = (landPoint - transform.position) / T - 0.5f * Physics.gravity * T;
+            rb.linearVelocity = v;
+            rb.angularVelocity = Random.onUnitSphere * 10f;
+            Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 1f + Spec.Length, Color.white);
+        }
+
+        void ReturnToSea(string message)
+        {
+            GameState.Say(message, Toon.Sky);
+            Splash.Spawn(new Vector3(transform.position.x, World.WaterSurfaceY, transform.position.z), 1f, Color.white);
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.isKinematic = true;
+            rb.constraints = RigidbodyConstraints.None;
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            visual.localScale = Vector3.one;
+            visual.localPosition = Vector3.zero;
+            Escape();
+        }
+
+        // ---------- helpers ----------
+
+        bool RodStillMine() => rod != null && rod.ClaimedBy == this;
+
+        Vector3 BobberUnderPoint()
+        {
+            Vector3 p = rod != null ? rod.BobberPosition : transform.position;
+            p.y = World.WaterSurfaceY - 0.25f - Spec.Length * 0.25f;
+            return p;
+        }
+
+        void MoveToward(Vector3 target, float speed, float dt)
+        {
+            Vector3 to = target - transform.position;
+            if (to.sqrMagnitude < 0.0001f) return;
+            Vector3 step = Vector3.ClampMagnitude(to, speed * dt);
+            transform.position += step;
+            Vector3 flat = new Vector3(to.x, 0f, to.z);
+            if (flat.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(flat), 1f - Mathf.Exp(-4f * dt));
+            visual.localPosition = Vector3.Lerp(visual.localPosition, Vector3.zero, 6f * dt);
+        }
+
+        void HoverAt(Vector3 p, float dt)
+        {
+            transform.position = Vector3.Lerp(transform.position, p + Vector3.up * Mathf.Sin(Time.time * 3f) * 0.03f, 4f * dt);
+            visual.localPosition = Vector3.Lerp(visual.localPosition, Vector3.zero, 8f * dt);
+        }
+
+        bool Grounded()
+        {
+            return Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down,
+                Spec.Length * 0.35f + 0.25f, ~0, QueryTriggerInteraction.Ignore) && rb.linearVelocity.y < 0.5f;
+        }
+
+        void FacePlayer(PlayerController p, float dt, float speed)
+        {
+            if (p == null) return;
+            Vector3 to = p.transform.position - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.01f) return;
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-speed * dt)));
+        }
+
+        PlayerController NearestPlayer(out float dist)
+        {
+            dist = float.MaxValue;
+            PlayerController best = null;
+            foreach (var r in FishingRod.All)
+            {
+                if (r == null) continue;
+                var pc = r.Player;
+                if (pc == null || pc.Stats.IsDead) continue;
+                float d = Vector3.Distance(pc.transform.position, transform.position);
+                if (d < dist)
+                {
+                    dist = d;
+                    best = pc;
+                }
+            }
+            return best;
+        }
+
+        void UpdateColor()
+        {
+            if (bodyMat == null) return;
+            Color c = Spec.Body;
+            if (Time.time < flashUntil) c = Color.white;
+            else if (IsTelegraphing) c = Color.Lerp(Spec.Body, Toon.Red, 0.5f + 0.5f * Mathf.Sin(Time.time * 30f));
+            Toon.SetColor(bodyMat, c);
+        }
+    }
+}

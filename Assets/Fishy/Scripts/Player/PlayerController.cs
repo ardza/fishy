@@ -1,0 +1,225 @@
+using UnityEngine;
+
+namespace Fishy
+{
+    public enum PlayerMode { Rod, Fight }
+
+    /// <summary>
+    /// Moves the fisher, handles the dodge roll (with invincibility frames), swapping rod and weapon,
+    /// eating snacks, picking a fisher, and the bouncy cartoon walk.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    [RequireComponent(typeof(PlayerStats))]
+    public class PlayerController : MonoBehaviour
+    {
+        public float MoveSpeed = 4.8f;
+        public float TurnSpeed = 14f;
+        public float Gravity = -25f;
+        public float DodgeSpeed = 11f;
+        public float DodgeTime = 0.4f;
+        public float DodgeCost = 20f;
+        public float IFrameStart = 0.03f, IFrameEnd = 0.3f;
+
+        public PlayerMode Mode = PlayerMode.Rod;
+        public FisherKind Kind = FisherKind.Harpooner;
+        public ThirdPersonCamera Cam;
+        public FisherRig Rig { get; private set; }
+
+        public bool IsDodging => dodgeT >= 0f;
+        public bool IsEating => snackT > 0f;
+        public PlayerStats Stats { get; private set; }
+        public FishingRod Rod { get; private set; }
+        public PlayerCombat Combat { get; private set; }
+
+        CharacterController cc;
+        float vy;
+        float dodgeT = -1f;
+        Vector3 dodgeDir;
+        Vector3 nudge;
+        float walkCycle;
+        float snackT;
+        Vector3 smoothedVel;
+        Vector3[] pupilBase;
+        float hitSquash;
+        float lastSeenHit = -10f;
+
+        void Awake()
+        {
+            cc = GetComponent<CharacterController>();
+            Stats = GetComponent<PlayerStats>();
+            Rod = GetComponent<FishingRod>();
+            Combat = GetComponent<PlayerCombat>();
+        }
+
+        void Start()
+        {
+            if (Rig == null) Rebuild(Kind);
+        }
+
+        public void Rebuild(FisherKind kind)
+        {
+            if (Rig != null) Destroy(Rig.gameObject);
+            Kind = kind;
+            Rig = FisherBuilder.Build(transform, kind);
+            pupilBase = new Vector3[Rig.Pupils.Length];
+            for (int i = 0; i < Rig.Pupils.Length; i++) pupilBase[i] = Rig.Pupils[i].localPosition;
+            if (Combat != null) Combat.SetWeapon(kind);
+            ApplyMode();
+        }
+
+        public void SetMode(PlayerMode mode)
+        {
+            Mode = mode;
+            ApplyMode();
+        }
+
+        void ApplyMode()
+        {
+            if (Rig == null) return;
+            Rig.Rod.SetActive(Mode == PlayerMode.Rod);
+            Rig.Weapon.SetActive(Mode == PlayerMode.Fight);
+        }
+
+        /// <summary>A short push, e.g. stepping into a swing.</summary>
+        public void Nudge(Vector3 v) => nudge = v;
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (Rig == null) return;
+
+            if (Stats.IsDead)
+            {
+                dodgeT = -1f;
+                Stats.Invulnerable = false;
+                // Tip over like a cartoon.
+                Rig.Visual.localRotation = Quaternion.Slerp(Rig.Visual.localRotation, Quaternion.Euler(-90f, 0f, 0f), 8f * dt);
+                Rig.Visual.localPosition = Vector3.Lerp(Rig.Visual.localPosition, new Vector3(0f, 0.3f, 0f), 8f * dt);
+                vy = cc.isGrounded ? -2f : vy + Gravity * dt;
+                cc.Move(Vector3.up * vy * dt);
+                return;
+            }
+
+            // Pick a fisher (1-3) while the rod is put away or idle.
+            int pick = GameInput.FisherPick;
+            if (pick >= 0 && (FisherKind)pick != Kind && RodIdle && !CombatBusy)
+            {
+                Rebuild((FisherKind)pick);
+                var w = WeaponStats.For(Kind);
+                GameState.Say($"The {Kind}: {w.Name}", FisherBuilder.CoatColor(Kind));
+            }
+
+            if (GameInput.SwapDown && RodIdle && !CombatBusy && !IsDodging)
+                SetMode(Mode == PlayerMode.Rod ? PlayerMode.Fight : PlayerMode.Rod);
+
+            if (GameInput.SnackDown && !IsEating && !IsDodging && !CombatBusy && Stats.EatSnack())
+                snackT = 0.9f;
+            if (snackT > 0f) snackT -= dt;
+
+            Vector2 mv = (Rod != null && Rod.LocksMovement) ? Vector2.zero : GameInput.Move;
+            Vector3 fwd = transform.forward, right = transform.right;
+            if (Cam != null) Cam.FlatAxes(out fwd, out right);
+            Vector3 wish = fwd * mv.y + right * mv.x;
+
+            // Dodge roll: Space in fight mode, or with the rod put away and idle.
+            bool canDodge = !IsDodging && !CombatBusy && !IsEating && (Mode == PlayerMode.Fight || RodIdle);
+            if (canDodge && GameInput.DodgeOrYankDown)
+            {
+                if (Stats.TrySpend(DodgeCost))
+                {
+                    dodgeT = 0f;
+                    dodgeDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
+                }
+            }
+
+            Vector3 horiz;
+            if (IsDodging)
+            {
+                dodgeT += dt;
+                float k = 1f - dodgeT / DodgeTime;
+                horiz = dodgeDir * DodgeSpeed * Mathf.Lerp(0.35f, 1f, k);
+                Stats.Invulnerable = dodgeT > IFrameStart && dodgeT < IFrameEnd;
+                Face(dodgeDir, 30f);
+                if (dodgeT >= DodgeTime)
+                {
+                    dodgeT = -1f;
+                    Stats.Invulnerable = false;
+                }
+            }
+            else
+            {
+                float speed = MoveSpeed;
+                if (CombatBusy || IsEating) speed *= 0.25f;
+                if (Stats.Blocking) speed *= 0.45f;
+                if (Rod != null && Rod.Aiming) speed *= 0.5f;
+                horiz = wish * speed;
+
+                if (Rod != null && Rod.FaceDirection(out var rodFace)) Face(rodFace, TurnSpeed);
+                else if (Cam != null && Cam.LockTarget != null) Face(Cam.LockTarget.position - transform.position, TurnSpeed);
+                else if (wish.sqrMagnitude > 0.01f) Face(wish, TurnSpeed);
+            }
+
+            horiz += nudge;
+            nudge = Vector3.Lerp(nudge, Vector3.zero, 10f * dt);
+
+            vy = cc.isGrounded ? -2f : vy + Gravity * dt;
+            cc.Move((horiz + Vector3.up * vy) * dt);
+
+            Animate(horiz, dt);
+        }
+
+        bool RodIdle => Rod == null || Rod.IsIdle;
+        bool CombatBusy => Combat != null && Combat.Busy;
+
+        void Face(Vector3 dir, float speed)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir),
+                1f - Mathf.Exp(-speed * Time.deltaTime));
+        }
+
+        void Animate(Vector3 horiz, float dt)
+        {
+            float speed = new Vector3(horiz.x, 0f, horiz.z).magnitude;
+            float amt = Mathf.Clamp01(speed / 3f);
+            walkCycle += speed * dt * 2.4f;
+
+            if (Stats.LastHitTime != lastSeenHit)
+            {
+                lastSeenHit = Stats.LastHitTime;
+                hitSquash = 1f;
+            }
+            hitSquash = Mathf.MoveTowards(hitSquash, 0f, dt * 4f);
+
+            Quaternion rot = Quaternion.identity;
+            if (IsDodging)
+            {
+                // Forward roll around the belly.
+                rot = Quaternion.Euler(dodgeT / DodgeTime * 360f, 0f, 0f);
+            }
+            Vector3 pivot = new Vector3(0f, 0.7f, 0f);
+            float bounce = Mathf.Abs(Mathf.Sin(walkCycle * Mathf.PI)) * 0.09f * amt;
+            Rig.Visual.localRotation = rot;
+            Rig.Visual.localPosition = pivot - rot * pivot + Vector3.up * bounce;
+
+            // Squash and stretch: walking bounce, idle breathing, getting hit.
+            float breathe = Mathf.Sin(Time.time * 2.2f) * 0.02f;
+            float s = breathe + Mathf.Sin(walkCycle * Mathf.PI * 2f) * 0.04f * amt - hitSquash * 0.25f;
+            Rig.Visual.localScale = new Vector3(1f - s * 0.5f, 1f + s, 1f - s * 0.5f);
+
+            // Arms swing while walking; rod and combat scripts override the right arm in LateUpdate.
+            float swing = Mathf.Sin(walkCycle * Mathf.PI) * 35f * amt;
+            Rig.LeftArm.localRotation = Quaternion.Euler(swing, 0f, -8f);
+            Rig.RightArm.localRotation = Quaternion.Euler(-swing, 0f, 8f);
+            if (IsEating) Rig.LeftArm.localRotation = Quaternion.Euler(-130f + Mathf.Sin(Time.time * 25f) * 10f, 0f, 30f);
+
+            // Googly eyes lag behind movement.
+            smoothedVel = Vector3.Lerp(smoothedVel, horiz, 6f * dt);
+            Vector3 local = transform.InverseTransformDirection(smoothedVel - horiz) * 0.01f;
+            local = Vector3.ClampMagnitude(new Vector3(local.x, local.y - local.z * 0.5f, 0f), 0.04f);
+            for (int i = 0; i < Rig.Pupils.Length; i++)
+                Rig.Pupils[i].localPosition = pupilBase[i] + local + new Vector3(0f, Mathf.Sin(Time.time * 9f + i) * 0.004f, 0f);
+        }
+    }
+}

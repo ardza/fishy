@@ -1,0 +1,125 @@
+using UnityEngine;
+
+namespace Fishy
+{
+    /// <summary>
+    /// Health and the one stamina bar shared by reeling, swinging, blocking and dodging.
+    /// Stamina refills after a short pause, Souls-style.
+    /// </summary>
+    public class PlayerStats : MonoBehaviour
+    {
+        public float MaxHealth = 100f;
+        public float MaxStamina = 100f;
+        public float StaminaRegen = 35f;        // per second
+        public float RegenDelay = 0.7f;         // pause after spending before refill starts
+        public int Snacks = 3;
+        public float SnackHeal = 45f;
+
+        public float Health { get; private set; }
+        public float Stamina { get; private set; }
+        public bool IsDead => Health <= 0f;
+        public bool Blocking { get; set; }
+        public bool Invulnerable { get; set; }
+        public float LastHitTime { get; private set; } = -10f;
+
+        float regenBlockedUntil;
+        Vector3 spawnPoint;
+        float respawnAt = -1f;
+
+        public System.Action OnDied;
+        public System.Action OnRespawned;
+
+        void Awake()
+        {
+            Health = MaxHealth;
+            Stamina = MaxStamina;
+            spawnPoint = transform.position;
+        }
+
+        void Update()
+        {
+            if (IsDead)
+            {
+                if (respawnAt > 0f && Time.time >= respawnAt) Respawn();
+                return;
+            }
+            if (Time.time >= regenBlockedUntil)
+                Stamina = Mathf.Min(MaxStamina, Stamina + StaminaRegen * Time.deltaTime);
+        }
+
+        /// <summary>Spends stamina for an action. Allowed while any stamina remains (can dip to zero), like Souls.</summary>
+        public bool TrySpend(float amount)
+        {
+            if (IsDead || Stamina <= 0.5f) return false;
+            Stamina = Mathf.Max(0f, Stamina - amount);
+            regenBlockedUntil = Time.time + RegenDelay;
+            return true;
+        }
+
+        /// <summary>Continuous drain (reeling). Returns false when empty.</summary>
+        public bool Drain(float perSecond)
+        {
+            if (IsDead || Stamina <= 0f) return false;
+            Stamina = Mathf.Max(0f, Stamina - perSecond * Time.deltaTime);
+            regenBlockedUntil = Time.time + RegenDelay * 0.5f;
+            return Stamina > 0f;
+        }
+
+        /// <summary>Takes a hit. Returns true if it landed.</summary>
+        public bool TakeHit(float damage, Vector3 from)
+        {
+            if (IsDead || Invulnerable) return false;
+            if (Blocking)
+            {
+                // Blocking costs stamina; a guard break lets some damage through.
+                Vector3 toAttacker = from - transform.position;
+                toAttacker.y = 0f;
+                bool facing = Vector3.Dot(transform.forward, toAttacker.normalized) > 0.2f;
+                if (facing)
+                {
+                    float cost = damage * 1.2f;
+                    if (Stamina >= cost)
+                    {
+                        TrySpend(cost);
+                        GameState.Say("Blocked!", Toon.Steel);
+                        return false;
+                    }
+                    TrySpend(cost);
+                    damage *= 0.5f;
+                    GameState.Say("Guard broken!", Toon.Orange);
+                }
+            }
+            Health = Mathf.Max(0f, Health - damage);
+            LastHitTime = Time.time;
+            if (IsDead)
+            {
+                GameState.Say("You got eaten. Back to the beach...", Toon.Red);
+                respawnAt = Time.time + 2.5f;
+                OnDied?.Invoke();
+            }
+            return true;
+        }
+
+        public bool EatSnack()
+        {
+            if (Snacks <= 0 || IsDead || Health >= MaxHealth) return false;
+            Snacks--;
+            Health = Mathf.Min(MaxHealth, Health + SnackHeal);
+            GameState.Say("Munch! Fish sandwich", Toon.Lime);
+            return true;
+        }
+
+        void Respawn()
+        {
+            respawnAt = -1f;
+            Health = MaxHealth;
+            Stamina = MaxStamina;
+            Snacks = Mathf.Max(Snacks, 3);
+            var cc = GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            transform.position = spawnPoint;
+            if (cc != null) cc.enabled = true;
+            OnRespawned?.Invoke();
+        }
+    }
+}

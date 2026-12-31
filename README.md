@@ -1,1 +1,74 @@
-# fishy
+# Fishy (working title)
+
+A silly cartoon co-op fishing game with Souls-style melee. Catch fish, yank them onto the beach and fight them. No guns. Built in **Unity 6.3** (Universal 3D / URP).
+
+Everything is made from code: the beach, the round little fishers, the fish and the HUD are all Unity's basic shapes. There are no models, prefabs or scene setup.
+
+## Play the prototype
+
+1. Copy the `Assets/Fishy` folder into your Unity project's `Assets` folder (drag it into the Project window, or copy it in File Explorer).
+2. Wait for Unity to finish compiling (the spinner in the bottom-right corner).
+3. Open any scene (the template's `SampleScene` is fine) and press **Play**.
+4. Click the Game view to capture the mouse. Press **H** to show the controls.
+
+The game builds itself when you press Play. To stop it building in a scene, add an empty GameObject named `FishyOff` to that scene.
+
+## Controls
+
+| Action | Keyboard and mouse | Gamepad |
+| --- | --- | --- |
+| Move / camera | WASD / mouse | Left / right stick |
+| Swap rod and weapon | Q | Y |
+| Pick a fisher | 1, 2, 3 | - |
+| **Rod mode** | | |
+| Aim | Hold right mouse | Hold LT |
+| Charge and cast | Hold, then release left mouse | Hold, then release RT |
+| Strike when the bobber dunks | Left mouse | RT |
+| Reel | Hold left mouse | Hold RT |
+| Fight the pull | A / D (steer against it) | Left stick |
+| Yank a tired fish | Space | A |
+| **Fight mode** | | |
+| Light attack | Left mouse | RB |
+| Heavy attack | Hold left mouse | RT |
+| Block | Right mouse | LB |
+| Dodge roll | Space | B |
+| Eat a snack (heal) | F | X |
+
+Gamepads work when the project uses the new Input System, which the Universal 3D template does by default.
+
+## How a catch works
+
+1. **Cast.** Hold to charge, aim, let go.
+2. **Wait.** Nibbles wiggle the bobber. Strike too early and the fish swims off.
+3. **Hook it.** When the bobber dunks, click. Fast timing gives a "Perfect hook" and a more tired fish.
+4. **Reel.** Keep the tension in the green: too slack and it wriggles off, too tight and the line snaps. Steer against the fish's pull. Reeling uses the same stamina as dodging.
+5. **Yank and fight.** Yank a tired fish onto the sand. Small fish flop back toward the sea, so bonk them fast. Big ones stand up and fight with telegraphed lunges: dodge, then punish.
+
+## The fish
+
+| Fish | Size | On land |
+| --- | --- | --- |
+| Pebble Perch | Small | Flops toward the sea |
+| Grumpy Grouper | Medium | Fights: lunges after a red flash |
+| Bruiser Bass | Large | Fights harder, hits harder, staggers less |
+
+## The fishers
+
+| Fisher | Weapon | Style |
+| --- | --- | --- |
+| The Harpooner | Rusty harpoon | Long reach, slower |
+| The Gutter | Meat cleaver | Fast, cheap combos, short reach |
+| The Anchor | Anchor greatsword | Huge, slow hits that stagger fish |
+
+## Project layout
+
+```
+Assets/Fishy/Scripts/
+  Core/      GameBootstrap (builds the world), World, GameState, GameInput, Toon (shapes and colours)
+  Player/    PlayerController, PlayerStats, PlayerCombat, ThirdPersonCamera, FisherBuilder
+  Fishing/   FishingRod (the catch state machine), Bobber, Splash
+  Fish/      Fish (AI on the line and on land), FishSpec (fish stats), FishSpawner
+  UI/        HUD
+```
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the game design and roadmap.

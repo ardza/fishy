@@ -1,0 +1,437 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Fishy
+{
+    /// <summary>
+    /// The five-step catch: Cast, Wait, Hook it, Reel, Yank and fight.
+    /// Reeling costs the same stamina you need for dodging, and the fish pulls left and right:
+    /// steer against the pull to keep tension in the green.
+    /// </summary>
+    public class FishingRod : MonoBehaviour
+    {
+        public enum State { Idle, Charging, Flying, Waiting, Bite, Reeling, ReadyToYank, Recover }
+
+        public static readonly List<FishingRod> All = new List<FishingRod>();
+
+        [Header("Casting")]
+        public float ChargeTime = 1.1f;
+        public float MinCastSpeed = 6f, MaxCastSpeed = 19f;
+
+        [Header("Hooking")]
+        public float BiteWindow = 0.8f;
+        public float PerfectWindow = 0.25f;
+
+        [Header("Reeling")]
+        public float GreenMin = 0.3f, GreenMax = 0.75f;
+        public float ReelSpeed = 3.2f;
+        public float ReelStaminaPerSecond = 9f;
+        public float MinLine = 3f, MaxLine = 32f;
+        public float SlackEscapeTime = 1.6f;
+        public float YankWindow = 2.5f;
+
+        public State Current { get; private set; } = State.Idle;
+        public float Charge { get; private set; }
+        public float Tension { get; private set; }
+        public float SlackTimer { get; private set; }
+        public float BiteTimer { get; private set; }
+        public float YankTimer { get; private set; }
+        public int PullDir { get; private set; }    // -1 left, +1 right, 0 resting (from the player's view)
+        public bool Countering { get; private set; }
+        public Fish Hooked { get; private set; }
+        public Fish ClaimedBy { get; private set; }
+        public PlayerController Player { get; private set; }
+
+        public bool IsIdle => Current == State.Idle;
+        public bool LocksMovement => Current == State.Bite || Current == State.Reeling || Current == State.ReadyToYank;
+        public bool Aiming => Current == State.Charging || (Current == State.Idle && Player != null && Player.Mode == PlayerMode.Rod && GameInput.SecondaryHeld);
+        public bool WantsFish => Current == State.Waiting && ClaimedBy == null && bobber != null && bobber.InWater;
+        public Vector3 BobberPosition => bobber != null ? bobber.transform.position : transform.position;
+        public float FishStamina01 => Hooked != null ? Mathf.Clamp01(Hooked.Stamina / Hooked.Spec.MaxStamina) : 0f;
+
+        PlayerStats stats;
+        Bobber bobber;
+        LineRenderer line;
+        float timer;
+        float pullTimer;
+        float lineLength;
+        float lateral;
+
+        void Awake()
+        {
+            Player = GetComponent<PlayerController>();
+            stats = GetComponent<PlayerStats>();
+
+            var lineGo = new GameObject("FishingLine");
+            lineGo.transform.SetParent(transform, false);
+            line = lineGo.AddComponent<LineRenderer>();
+            line.positionCount = 16;
+            line.widthMultiplier = 0.025f;
+            line.numCapVertices = 2;
+            line.sharedMaterial = Toon.Mat(Color.white);
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.enabled = false;
+        }
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (Player.Mode != PlayerMode.Rod || stats.IsDead)
+            {
+                if (Current != State.Idle && Current != State.Recover) Cancel(stats.IsDead ? null : "Put the rod away.");
+                SetCamera(false, null);
+                return;
+            }
+
+            switch (Current)
+            {
+                case State.Idle:
+                    if (GameInput.PrimaryDown && Cursor.lockState == CursorLockMode.Locked)
+                    {
+                        Current = State.Charging;
+                        Charge = 0f;
+                    }
+                    break;
+
+                case State.Charging:
+                    Charge = Mathf.Clamp01(Charge + dt / ChargeTime);
+                    if (!GameInput.PrimaryHeld) Cast();
+                    break;
+
+                case State.Flying:
+                    timer += dt;
+                    if (bobber == null) { Cancel(null); break; }
+                    if (bobber.InWater) Current = State.Waiting;
+                    else if (bobber.Landed || timer > 5f) Cancel("Missed the water!");
+                    else if (GameInput.PrimaryDown) Cancel(null);
+                    break;
+
+                case State.Waiting:
+                    if (GameInput.PrimaryDown)
+                    {
+                        if (ClaimedBy != null && ClaimedBy.Current == Fish.State.Nibble)
+                        {
+                            GameState.Say("Too early! You spooked it.", Toon.Orange);
+                            var f = ClaimedBy;
+                            ClaimedBy = null;
+                            f.Escape();
+                        }
+                        else Cancel(null); // reel in to recast
+                    }
+                    break;
+
+                case State.Bite:
+                    BiteTimer += dt;
+                    if (GameInput.PrimaryDown) HookFish(BiteTimer <= PerfectWindow);
+                    else if (BiteTimer > BiteWindow)
+                    {
+                        var f = ClaimedBy;
+                        ClaimedBy = null;
+                        if (f != null) f.Escape();
+                        Cancel("Too slow! It stole your bait.");
+                    }
+                    break;
+
+                case State.Reeling:
+                    ReelUpdate(dt);
+                    break;
+
+                case State.ReadyToYank:
+                    YankTimer -= dt;
+                    if (Hooked == null) { Cancel(null); break; }
+                    HoldFish(dt, 0);
+                    if (GameInput.DodgeOrYankDown) Yank();
+                    else if (YankTimer <= 0f)
+                    {
+                        Hooked.Stamina = Hooked.Spec.MaxStamina * 0.35f;
+                        Current = State.Reeling;
+                        GameState.Say("It caught its breath!", Toon.Orange);
+                    }
+                    break;
+
+                case State.Recover:
+                    timer -= dt;
+                    if (timer <= 0f) Current = State.Idle;
+                    break;
+            }
+
+            SetCamera(Aiming, Hooked != null ? Hooked.transform : null);
+        }
+
+        void Cast()
+        {
+            var tip = Player.Rig.RodTip.position;
+            Vector3 aim = Player.Cam != null ? Player.Cam.AimDirection : transform.forward;
+            aim.y = Mathf.Max(aim.y, 0f);
+            aim.Normalize();
+            float speed = Mathf.Lerp(MinCastSpeed, MaxCastSpeed, Charge);
+            Vector3 vel = aim * speed + Vector3.up * Mathf.Lerp(3f, 6f, Charge);
+            bobber = Bobber.Create(tip, vel);
+            Physics.IgnoreCollision(bobber.Col, GetComponent<CharacterController>(), true);
+            Current = State.Flying;
+            timer = 0f;
+        }
+
+        // ---------- called by fish ----------
+
+        public bool TryClaim(Fish f)
+        {
+            if (!WantsFish) return false;
+            ClaimedBy = f;
+            return true;
+        }
+
+        public void OnNibble()
+        {
+            if (bobber != null) bobber.Nibble();
+        }
+
+        public void OnBite(Fish f)
+        {
+            if (Current != State.Waiting || f != ClaimedBy) { f.LoseInterest(); return; }
+            Current = State.Bite;
+            BiteTimer = 0f;
+            if (bobber != null) bobber.Dunk();
+        }
+
+        // ---------- the fight on the line ----------
+
+        void HookFish(bool perfect)
+        {
+            Hooked = ClaimedBy;
+            ClaimedBy = null;
+            if (Hooked == null) { Cancel(null); return; }
+            Hooked.Hook();
+            if (perfect)
+            {
+                Hooked.Stamina *= 0.7f;
+                GameState.Say("Perfect hook!", Toon.Lime);
+            }
+            else GameState.Say("Hooked!", Color.white);
+
+            Tension = 0.5f;
+            SlackTimer = 0f;
+            lateral = 0f;
+            Vector3 flat = Hooked.transform.position - transform.position;
+            flat.y = 0f;
+            lineLength = Mathf.Clamp(flat.magnitude, MinLine, MaxLine);
+            NewPull();
+            Current = State.Reeling;
+        }
+
+        void NewPull()
+        {
+            float r = Random.value;
+            PullDir = r < 0.2f ? 0 : (r < 0.6f ? -1 : 1);
+            pullTimer = Random.Range(0.8f, 2.2f) / Mathf.Max(0.2f, Hooked.Spec.PullChangeRate);
+        }
+
+        void ReelUpdate(float dt)
+        {
+            if (Hooked == null) { Cancel(null); return; }
+
+            pullTimer -= dt;
+            if (pullTimer <= 0f) NewPull();
+
+            float steer = GameInput.Move.x;
+            bool reeling = GameInput.PrimaryHeld && stats.Stamina > 0f;
+            Countering = PullDir != 0 && Mathf.Abs(steer) > 0.3f && Mathf.Sign(steer) == -PullDir;
+            bool wrongWay = PullDir != 0 && Mathf.Abs(steer) > 0.3f && Mathf.Sign(steer) == PullDir;
+
+            float strength = Hooked.Spec.Pull * (PullDir != 0 ? 1f : 0.3f) * (0.4f + 0.6f * FishStamina01);
+            float dT = strength * 0.6f;
+            if (reeling)
+            {
+                dT += 0.42f;
+                stats.Drain(ReelStaminaPerSecond);
+                lineLength -= ReelSpeed * dt * (Countering ? 1.25f : 1f);
+            }
+            else
+            {
+                dT -= 0.55f;
+                lineLength += strength * 2.2f * dt; // it swims away while you rest
+            }
+            if (Countering) dT -= 0.6f;
+            if (wrongWay) dT += 0.4f;
+            Tension = Mathf.Clamp(Tension + dT * dt, 0f, 1.05f);
+
+            // Wear the fish down. Fastest in the green and while steering against it.
+            bool green = Tension >= GreenMin && Tension <= GreenMax;
+            float drain = 3f + (green ? 9f : 0f) + (Countering ? 7f : 0f) + (reeling && green ? 4f : 0f);
+            Hooked.Stamina -= drain * dt;
+
+            if (Tension >= 1f)
+            {
+                var f = Hooked;
+                Hooked = null;
+                f.Escape();
+                Cancel("SNAP! The line broke.");
+                return;
+            }
+
+            if (Tension <= 0.03f)
+            {
+                SlackTimer += dt;
+                if (SlackTimer > SlackEscapeTime)
+                {
+                    var f = Hooked;
+                    Hooked = null;
+                    f.Escape();
+                    Cancel("Too slack! It wriggled off.");
+                    return;
+                }
+            }
+            else SlackTimer = Mathf.Max(0f, SlackTimer - dt);
+
+            if (lineLength > MaxLine)
+            {
+                var f = Hooked;
+                Hooked = null;
+                f.Escape();
+                Cancel("It ran out all your line!");
+                return;
+            }
+
+            // A fish with fight left won't come closer than MinLine.
+            lineLength = Mathf.Max(lineLength, MinLine);
+
+            HoldFish(dt, PullDir);
+
+            if (Hooked.Stamina <= 0f)
+            {
+                Hooked.Stamina = 0f;
+                Current = State.ReadyToYank;
+                YankTimer = YankWindow;
+                GameState.Say("It's tired! YANK IT!", Toon.Yellow);
+            }
+        }
+
+        /// <summary>Places the hooked fish on its arc out in the water, swinging toward its pull.</summary>
+        void HoldFish(float dt, int pull)
+        {
+            Vector3 toFish = Hooked.transform.position - transform.position;
+            toFish.y = 0f;
+            if (toFish.sqrMagnitude < 0.01f) toFish = transform.forward;
+            toFish.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, toFish);
+
+            lateral = Mathf.Lerp(lateral, pull * 2.5f, 1.5f * dt);
+            Vector3 target = transform.position + toFish * lineLength + right * lateral * dt * 20f;
+            target = World.ClampToSea(target);
+            target.y = World.WaterSurfaceY - 0.35f + Mathf.Sin(Time.time * 9f) * 0.08f;
+            Vector3 swimDir = pull != 0 ? right * pull : toFish;
+            Hooked.SetHookedPose(target, swimDir, dt);
+            if (bobber != null) bobber.Follow(Hooked.transform.position, dt);
+        }
+
+        void Yank()
+        {
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            fwd.Normalize();
+            Vector3 land = transform.position + fwd * 2.2f + Vector3.Cross(Vector3.up, fwd) * Random.Range(-1f, 1f);
+            land.z = Mathf.Min(land.z, World.ShoreZ - 1.8f);
+            land.y = 0.4f;
+
+            var f = Hooked;
+            Hooked = null;
+            f.Yank(land);
+            DestroyBobber();
+            Current = State.Recover;
+            timer = 0.5f;
+            Player.SetMode(PlayerMode.Fight);
+            GameState.Say(f.Spec.Aggressive ? "Here it comes! FIGHT!" : "Bonk it before it flops away!", Toon.Yellow);
+        }
+
+        /// <summary>Ends the cast, letting any fish go.</summary>
+        public void Cancel(string message)
+        {
+            if (message != null) GameState.Say(message, Toon.Orange);
+            if (ClaimedBy != null)
+            {
+                ClaimedBy.LoseInterest();
+                ClaimedBy = null;
+            }
+            if (Hooked != null)
+            {
+                Hooked.Escape();
+                Hooked = null;
+            }
+            DestroyBobber();
+            Tension = 0f;
+            Charge = 0f;
+            Current = State.Recover;
+            timer = 0.25f;
+        }
+
+        void DestroyBobber()
+        {
+            if (bobber != null) Destroy(bobber.gameObject);
+            bobber = null;
+        }
+
+        void SetCamera(bool aiming, Transform focus)
+        {
+            if (Player.Cam == null) return;
+            Player.Cam.Aiming = aiming;
+            Player.Cam.Focus = focus;
+        }
+
+        /// <summary>Which way the fisher should face, if the rod cares.</summary>
+        public bool FaceDirection(out Vector3 dir)
+        {
+            dir = Vector3.zero;
+            if (Player.Mode != PlayerMode.Rod) return false;
+            if (Aiming && Player.Cam != null) { dir = Player.Cam.AimDirection; return true; }
+            if (Hooked != null) { dir = Hooked.transform.position - transform.position; return true; }
+            if (bobber != null && Current != State.Flying) { dir = bobber.transform.position - transform.position; return true; }
+            return false;
+        }
+
+        void LateUpdate()
+        {
+            var rig = Player.Rig;
+            if (rig == null) return;
+
+            // Line from rod tip to bobber, sagging when slack.
+            if (bobber != null && Player.Mode == PlayerMode.Rod)
+            {
+                line.enabled = true;
+                Vector3 a = rig.RodTip.position;
+                Vector3 b = bobber.transform.position + Vector3.up * 0.1f;
+                float tight = (Current == State.Reeling || Current == State.ReadyToYank) ? Tension : 0.1f;
+                float sag = Mathf.Lerp(0.12f, 0.01f, tight) * Vector3.Distance(a, b);
+                Vector3 mid = (a + b) * 0.5f + Vector3.down * sag;
+                for (int i = 0; i < line.positionCount; i++)
+                {
+                    float t = i / (line.positionCount - 1f);
+                    line.SetPosition(i, (1 - t) * (1 - t) * a + 2 * (1 - t) * t * mid + t * t * b);
+                }
+            }
+            else line.enabled = false;
+
+            if (Player.Mode != PlayerMode.Rod || stats.IsDead) return;
+
+            // Arm and rod poses
+            float armX = -40f;
+            float rodBend = 0f;
+            switch (Current)
+            {
+                case State.Charging: armX = -60f - 120f * Charge; break;
+                case State.Flying: armX = -45f; break;
+                case State.Bite: armX = -55f + Mathf.Sin(Time.time * 50f) * 6f; break;
+                case State.Reeling:
+                case State.ReadyToYank:
+                    armX = -55f + (GameInput.PrimaryHeld ? Mathf.Sin(Time.time * 22f) * 7f : 0f);
+                    rodBend = Tension * 35f;
+                    rig.LeftArm.localRotation = Quaternion.Euler(-60f + Mathf.Sin(Time.time * 22f) * 15f, 0f, 25f);
+                    break;
+            }
+            rig.RightArm.localRotation = Quaternion.Euler(armX, 0f, 8f);
+            rig.Rod.transform.localRotation = Quaternion.Euler(-50f + rodBend, 0f, 0f);
+        }
+    }
+}
