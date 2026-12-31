@@ -276,7 +276,8 @@ for s, n in ((1, "L"), (-1, "R")):
             add(rod_piece(T), st["skin"], hw)
     # thumb: from the palm's front edge, pointing forward and down
     tb = palm_c + Vector((-0.012 * s, -0.045, -0.005))
-    for T in finger_chain(tb, (0.0, -0.6, -0.8), None, Vector((1, 0, 0)) * 1, 0.07, 0.022, 20 if n == "R" else 8):
+    # thumb wraps across the front of the closed fingers
+    for T in finger_chain(tb, (-0.35 * s, -0.55, -0.75), None, Vector((0, 0, 1)) * s, 0.065, 0.022, 38):
         add(rod_piece(T), st["skin"], hw)
 
 # ---------------- neck and head ----------------
@@ -726,10 +727,10 @@ if PREVIEW:
     rod = bpy.data.objects.new("Rod", rodm); sc.collection.objects.link(rod)
     # reel and crank handle placed where the game puts them (see "left hand on the reel")
     reel_objs = []
-    for nm, size in (("ReelSpool", (0.06, 0.06, 0.02)), ("ReelHandle", (0.018, 0.018, 0.04))):
+    for nm, size in (("ReelSpool", (0.1, 0.1, 0.035)), ("ReelHandle", (0.022, 0.022, 0.06))):
         o = bpy.data.objects.new(nm, bpy.data.meshes.new(nm)); sc.collection.objects.link(o)
         obm = bmesh.new(); bmesh.ops.create_cube(obm, size=1.0); bmesh.ops.scale(obm, vec=size, verts=obm.verts); obm.to_mesh(o.data); obm.free()
-        o.data.materials.append(flat_mat(nm + "M", "8D97A0" if nm == "ReelSpool" else "1E1C24", 0.4))
+        o.data.materials.append(flat_mat(nm + "M", "6B737B" if nm == "ReelSpool" else "1E1C24", 0.4))
         o.parent = arm_obj; o.parent_type = 'BONE'; o.parent_bone = "Grip.R"; o.matrix_parent_inverse = Matrix.Identity(4)
         reel_objs.append(o)
     arm_obj.animation_data.action = made["RodHold"]; sc.frame_set(0); bpy.context.view_layer.update()
@@ -769,7 +770,7 @@ if PREVIEW:
             base = Vector((0, -travel, 1.2))
             off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else (Vector((0.0, -4.6, 0.1)) if os.environ.get("FRONT") else Vector((2.9, -3.7, 0.1)))
             if os.environ.get("CLOSE"):   # close-up on the hands
-                base = Vector((-0.05, -travel - 0.25, 1.15)); off = Vector((float(os.environ.get("CLOSE")), -1.5, 0.2))
+                base = Vector((0.0, -travel - 0.25, 1.38)); off = Vector((float(os.environ.get("CLOSE")), -1.7, 0.15))
             cam.location = base + off
             cam.rotation_euler = (base - cam.location).to_track_quat('-Z', 'Y').to_euler()
             sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if (STILL or SHEET) else f"{PREVIEW}/f_{fr:04d}.png"
