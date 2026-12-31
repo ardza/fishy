@@ -257,7 +257,9 @@ namespace Fishy
                 case "reel.golden": reel = Toon.Hex("FFC83D"); break;
             }
             Toon.Part(PrimitiveType.Cylinder, rod, new Vector3(0f, 0.15f, 0.07f), new Vector3(0.12f, 0.035f, 0.12f), reel, new Vector3(90, 0, 0));
-            Toon.Part(PrimitiveType.Cube, rod, new Vector3(0.07f, 0.15f, 0.1f), new Vector3(0.03f, 0.08f, 0.03f), Toon.Ink);
+            // Crank handle on the fisher's left (-X), where the Reel animation puts the left hand
+            // (matches REEL_UP/REEL_UNDER/REEL_SIDE in Tools/Blender/fisher_rig.py).
+            Toon.Part(PrimitiveType.Cube, rod, new Vector3(-0.07f, 0.15f, 0.1f), new Vector3(0.03f, 0.08f, 0.03f), Toon.Ink);
         }
 
         /// <summary>Every hat is a few primitives sat on the head (head radius is about 0.39).</summary>

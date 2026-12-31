@@ -268,7 +268,7 @@ for s, n in ((1, "L"), (-1, "R")):
     hw = one(f"Hand.{n}")
     palm_c = wrist + Vector((0.005 * s, 0, -0.055))
     add(ellipsoid(palm_c, (0.02, 0.046, 0.05), segs=(12, 8)), st["skin"], hw)
-    curl = 75 if n == "R" else 22
+    curl = 75 if n == "R" else 62      # right grips the rod, left loosely closed so it can hold the reel crank
     side_axis = Vector((0, 1, 0)) * (-s)           # rotating about this tips fingers toward the palm (-X*s)
     for k, (dy, ln) in enumerate(((-0.03, 0.085), (-0.01, 0.092), (0.01, 0.088), (0.03, 0.074))):
         base = palm_c + Vector((0, dy, -0.045))
@@ -452,14 +452,19 @@ def walk(p):
 def run(p):
     pose = legs_walk(p, 42, 85, 0.1)
     a = TAU * p
-    pose["loc"] = (0, abs(S(a)) * 0.07 - 0.04, 0)
-    pose["Hips"] = (-12, 0, 8 * S(a))
-    pose["Chest"] = (-6, 0, -12 * S(a))
-    pose["Head"] = (12, 0, 5 * S(a))
+    pose["loc"] = (0, abs(S(a)) * 0.07 - 0.06, 0)
+    # lean the whole upper body forward into the run; the head looks ahead
+    # (checked in renders: +X on Hips/Chest tips the body FORWARD; thighs are children of Hips)
+    pose["Hips"] = (16, 0, 8 * S(a))
+    pose["Chest"] = (10 + 3 * S(2 * a), 0, -12 * S(a))
+    pose["Head"] = (-20, 0, 5 * S(a))
+    # undo the hip tilt on the legs so the feet still land under the body
+    for side in ("L", "R"):
+        t = pose[f"Thigh.{side}"]; pose[f"Thigh.{side}"] = (t[0] - 16, t[1], t[2])
     for side, sg in (("L", 1), ("R", -1)):
-        sw = 45 * S(a) * sg
-        pose[f"UpperArm.{side}"] = (sw, 0, 10 * sg)
-        pose[f"ForeArm.{side}"] = (-80, 0, 0)
+        sw = 50 * S(a) * sg
+        pose[f"UpperArm.{side}"] = (sw + 10, 0, 10 * sg)
+        pose[f"ForeArm.{side}"] = (-85, 0, 0)
     return pose
 
 def idle(p):
@@ -499,13 +504,17 @@ def cast_windup(p):
     # sampled by charge 0..1 in game
     return cast(p * 0.45)
 
+import os as _os
 def reel(p):
+    # Rod held in close at the hip, shoulders turned toward it; the left arm is solved onto the crank later.
     a = TAU * p
     pose = rod_hold(0)
-    pose["UpperArm.L"] = (-45 + S(a) * 12, 0, 18 + C(a) * 6)
-    pose["ForeArm.L"] = (-70 + C(a) * 20, 0, 0)
-    pose["Chest"] = (-4, 0, 6 + S(a) * 2)
-    pose["UpperArm.R"] = (-35 + S(a * 2) * 3, 0, -8)
+    ct = float(_os.environ.get("REEL_CT", "0")); ua = float(_os.environ.get("REEL_UA", "-15")); fa = float(_os.environ.get("REEL_FA", "-85"))
+    pose["UpperArm.L"] = (-45, 0, 18)
+    pose["ForeArm.L"] = (-70, 0, 0)
+    pose["Chest"] = (4, 0, ct + S(a) * 1.5)
+    pose["UpperArm.R"] = (ua + S(a * 2) * 2, 0, float(_os.environ.get("REEL_UZ", "-55")))
+    pose["ForeArm.R"] = (fa, 0, 0)
     return pose
 
 def yank(p):
@@ -604,6 +613,57 @@ gu = eb.new("GripUp.R"); gu.head = palm + u_rest * 0.3; gu.tail = palm + u_rest 
 bpy.ops.object.mode_set(mode='OBJECT')
 GRIP_DIR = d_rest
 
+# ---------------- left hand on the reel ----------------
+# The game puts the reel 0.15 up the rod from the grip, under it (toward GripUp), with the crank
+# handle on the fisher's left. Here the left arm is solved (IK) onto that handle on every Reel frame
+# and baked, so the hand really turns the crank.
+REEL_UP, REEL_UNDER, REEL_SIDE, CRANK_R = 0.15, 0.10, 0.07, 0.03
+def grip_frame():
+    mw = arm_obj.matrix_world
+    g = mw @ pb["Grip.R"].head
+    d = ((mw @ pb["GripTip.R"].head) - g).normalized()
+    u = ((mw @ pb["GripUp.R"].head) - g).normalized()
+    side = d.cross(u).normalized()
+    if side.x < 0: side = -side          # Blender +X is the fisher's left
+    return g, d, u, side
+def handle_point(phase=None):
+    g, d, u, side = grip_frame()
+    hp = g + d * REEL_UP + u * REEL_UNDER + side * REEL_SIDE
+    if phase is not None:
+        hp += (d * math.cos(phase) + u * math.sin(phase)) * CRANK_R
+    return hp
+act = made["Reel"]; arm_obj.animation_data.action = act
+n = int(act.frame_range[1])
+tgt = bpy.data.objects.new("ReelTarget", None); sc.collection.objects.link(tgt)
+ik = pb["ForeArm.L"].constraints.new('IK'); ik.target = tgt; ik.chain_count = 2; ik.use_tail = True
+ik.mute = True
+for f in range(n + 1):
+    sc.frame_set(f); bpy.context.view_layer.update()
+    hp = handle_point(TAU * f / n)
+    sh = arm_obj.matrix_world @ pb["UpperArm.L"].head
+    wrist = hp + (sh - hp).normalized() * 0.07        # the palm, not the wrist, goes on the handle
+    tgt.location = wrist; tgt.keyframe_insert("location", frame=f)
+ik.mute = False
+sc.frame_set(0); bpy.context.view_layer.update()
+_w = arm_obj.matrix_world @ pb["ForeArm.L"].tail
+_sh = arm_obj.matrix_world @ pb["UpperArm.L"].head
+print("REEL-DBG before bake: wrist-to-target %.3f, shoulder-to-target %.3f, arm length %.3f" % ((_w - tgt.matrix_world.translation).length, (_sh - tgt.matrix_world.translation).length, pb["UpperArm.L"].length + pb["ForeArm.L"].length))
+bpy.context.view_layer.objects.active = arm_obj
+bpy.ops.object.mode_set(mode='POSE')
+for b in arm_data.bones: b.select = b.name in ("UpperArm.L", "ForeArm.L", "Hand.L")
+bpy.ops.nla.bake(frame_start=0, frame_end=n, only_selected=True, visual_keying=True, clear_constraints=True,
+                 use_current_action=True, bake_types={'POSE'})
+bpy.ops.object.mode_set(mode='OBJECT')
+arm_obj.animation_data.action = made["Reel"]
+made["Reel"] = arm_obj.animation_data.action
+bpy.data.objects.remove(tgt)
+sc.frame_set(0); bpy.context.view_layer.update()
+for f in range(0, n + 1, 3):
+    sc.frame_set(f); bpy.context.view_layer.update()
+    hb_ = arm_obj.matrix_world @ pb["Hand.L"].head; ht_ = arm_obj.matrix_world @ pb["Hand.L"].tail
+    palm_ = hb_ + (ht_ - hb_).normalized() * 0.055
+    print("REEL frame %d: palm-to-handle %.3f m, wrist-to-handle %.3f m" % (f, (handle_point(TAU * f / n) - palm_).length, (handle_point(TAU * f / n) - hb_).length))
+
 # ---------------- export ----------------
 for o in bpy.data.objects: o.select_set(o in (arm_obj, body_obj, hat_obj))
 bpy.context.view_layer.objects.active = arm_obj
@@ -659,12 +719,33 @@ if PREVIEW:
     rbm.to_mesh(rodm); rbm.free()
     rodm.materials.append(flat_mat("RodM", "2C2C30", 0.4))
     rod = bpy.data.objects.new("Rod", rodm); sc.collection.objects.link(rod)
+    # reel and crank handle placed where the game puts them (see "left hand on the reel")
+    reel_objs = []
+    for nm, size in (("ReelSpool", (0.06, 0.06, 0.02)), ("ReelHandle", (0.018, 0.018, 0.04))):
+        o = bpy.data.objects.new(nm, bpy.data.meshes.new(nm)); sc.collection.objects.link(o)
+        obm = bmesh.new(); bmesh.ops.create_cube(obm, size=1.0); bmesh.ops.scale(obm, vec=size, verts=obm.verts); obm.to_mesh(o.data); obm.free()
+        o.data.materials.append(flat_mat(nm + "M", "8D97A0" if nm == "ReelSpool" else "1E1C24", 0.4))
+        o.parent = arm_obj; o.parent_type = 'BONE'; o.parent_bone = "Grip.R"; o.matrix_parent_inverse = Matrix.Identity(4)
+        reel_objs.append(o)
+    arm_obj.animation_data.action = made["RodHold"]; sc.frame_set(0); bpy.context.view_layer.update()
+    gg, dd, uu, ss = grip_frame()
+    reel_objs[0].matrix_world = Matrix.Translation(gg + dd * REEL_UP + uu * 0.07 + ss * 0.02)
+    reel_objs[1].matrix_world = Matrix.Translation(handle_point())
     rod.parent = arm_obj; rod.parent_type = 'BONE'; rod.parent_bone = "Grip.R"
     rod.matrix_parent_inverse = Matrix.Identity(4)
     rod.location = (0, -0.1, 0); rod.rotation_euler = (math.radians(-90), 0, 0)
     speeds = {"Walk": 1.25, "Run": 5.0}
     fr = 0
     STILL = os.environ.get("STILL")
+    MARK = os.environ.get("MARK")
+    marks = []
+    if MARK:
+        for nm, h in (("MarkHandle", "FF0000"), ("MarkPalm", "0040FF")):
+            o = bpy.data.objects.new(nm, bpy.data.meshes.new(nm)); sc.collection.objects.link(o)
+            obm = bmesh.new(); bmesh.ops.create_uvsphere(obm, u_segments=12, v_segments=8, radius=0.015); obm.to_mesh(o.data); obm.free()
+            mm = flat_mat(nm + "M", h); mm.node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = lin(h)
+            mm.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.0
+            o.data.materials.append(mm); marks.append(o)
     for an in PREVIEW_ACTIONS:
         act = made[an]; arm_obj.animation_data.action = act
         n = int(act.frame_range[1])
@@ -673,10 +754,17 @@ if PREVIEW:
         travel = 0.0
         for f in frames:
             sc.frame_set(f)
+            if marks:
+                bpy.context.view_layer.update()
+                hb_ = arm_obj.matrix_world @ pb["Hand.L"].head; ht_ = arm_obj.matrix_world @ pb["Hand.L"].tail
+                marks[0].location = handle_point(TAU * f / max(1, n)); marks[1].location = hb_ + (ht_ - hb_).normalized() * 0.055
             travel += speeds.get(an, 0) / 24.0
             arm_obj.location = (0, -travel, 0)
-            base = Vector((0, -travel, 1.15))
-            cam.location = base + (Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else Vector((1.9, -2.4, 0.25)))
+            base = Vector((0, -travel, 1.2))
+            off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else Vector((2.9, -3.7, 0.1))
+            if os.environ.get("CLOSE"):   # close-up on the hands
+                base = Vector((-0.05, -travel - 0.3, 1.0)); off = Vector((float(os.environ.get("CLOSE")), -1.0, 0.35))
+            cam.location = base + off
             cam.rotation_euler = (base - cam.location).to_track_quat('-Z', 'Y').to_euler()
             sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if STILL else f"{PREVIEW}/f_{fr:04d}.png"
             bpy.ops.render.render(write_still=True)
