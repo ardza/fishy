@@ -9,7 +9,7 @@ The world builds itself from code when you press Play: no scenes or prefabs to s
 1. Copy the `Assets/Fishy` folder into your Unity project's `Assets` folder (drag it into the Project window, or copy it in File Explorer).
 2. Wait for Unity to finish compiling (the spinner in the bottom-right corner).
 3. Open any scene (the template's `SampleScene` is fine) and press **Play**.
-4. Click the Game view to capture the mouse. Press **H** to show the controls.
+4. The title screen opens. Pick your fisher and choose **Play** (or **Continue**). Press **H** in game to show the controls.
 
 The first time, Unity takes a minute to import the character models in `Assets/Fishy/Resources`. If something in the look goes wrong (pink objects, invisible characters), check the Console and tell me what it says; the game falls back to simpler shapes and materials where it can.
 
@@ -36,6 +36,9 @@ The game builds itself when you press Play. To stop it building in a scene, add 
 | Dodge roll | Space | Circle (or Cross) | B (or A) |
 | Eat a snack (heal) | F | Square | X |
 | Show controls | H | Create | View |
+| Pause menu (settings, quit) | Esc | Options | Menu |
+
+Options / Menu still opens the Bait Shack when you stand at its counter; anywhere else it pauses. The pause menu's settings (volume, camera speed, invert Y, rumble) are saved.
 
 **PS5 DualSense:** plug it in with USB or pair it over Bluetooth. On-screen prompts switch to PlayStation buttons as soon as you touch it, the controller rumbles on bites, line tension and hits, and the light bar glows your fisher's coat colour. Controllers need the new Input System, which the Universal 3D template uses by default.
 

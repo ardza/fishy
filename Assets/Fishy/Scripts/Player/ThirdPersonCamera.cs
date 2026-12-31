@@ -4,7 +4,7 @@ namespace Fishy
 {
     /// <summary>
     /// Over-the-shoulder orbit camera. Mouse or right stick turns it; it pulls in while aiming a cast
-    /// and frames the fish while you reel. Click the game view to capture the mouse, Esc to free it.
+    /// and frames the fish while you reel. Click the game view to capture the mouse; Esc pauses and frees it.
     /// </summary>
     public class ThirdPersonCamera : MonoBehaviour
     {
@@ -37,15 +37,11 @@ namespace Fishy
         {
             if (Target == null) return;
             transform.position -= lastShake;
+            lastShake = Vector3.zero;   // taken off once, so a paused camera doesn't drift
 
             if (Shop.Blocking) return;
 
-            if (GameInput.EscapeDown)
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
-            else if (Cursor.lockState != CursorLockMode.Locked && GameInput.PrimaryDown && !HUD.PointerOverPanel)
+            if (Cursor.lockState != CursorLockMode.Locked && GameInput.PrimaryDown && !HUD.PointerOverPanel)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;

@@ -58,6 +58,8 @@ namespace Fishy
                 if (Cursor.lockState == CursorLockMode.Locked)
                     v += new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2f;
 #endif
+                v *= Settings.LookScale;
+                if (Settings.InvertY) v.y = -v.y;
                 return v;
             }
         }
@@ -77,6 +79,8 @@ namespace Fishy
         public static bool SnackDown => KeyDown(KeyCode.F) || PadDown(PadButton.West);
         public static bool HelpDown => KeyDown(KeyCode.H) || PadDown(PadButton.Select);
         public static bool EscapeDown => KeyDown(KeyCode.Escape);
+        /// <summary>Esc or Options/Start: open or close the pause menu.</summary>
+        public static bool PauseDown => KeyDown(KeyCode.Escape) || PadDown(PadButton.Start);
 
         // ---------- menus (the Bait Shack) ----------
 
@@ -167,7 +171,7 @@ namespace Fishy
         {
 #if ENABLE_INPUT_SYSTEM
             var g = Gamepad.current;
-            if (g == null) return;
+            if (g == null || !Settings.Rumble) return;
             g.SetMotorSpeeds(Mathf.Clamp01(low), Mathf.Clamp01(high));
             rumbling = true;
             rumbleUntil = Mathf.Max(rumbleUntil, Time.unscaledTime + seconds);

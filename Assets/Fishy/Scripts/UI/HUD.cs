@@ -12,6 +12,9 @@ namespace Fishy
         public static bool PointerOverPanel => false;
 
         bool showHelp = true;
+        static bool helpRequested;
+        /// <summary>Show the controls panel (from the pause menu).</summary>
+        public static void ShowControls() => helpRequested = true;
         float helpAutoHideAt;
         GUIStyle label, big, small, title, chip;
         float scale = 1f;
@@ -24,6 +27,13 @@ namespace Fishy
         void Update()
         {
             GameInput.Tick();
+            if (GameMenu.Open)
+            {
+                // The help panel's 15 s only start once you're actually playing.
+                if (helpAutoHideAt > 0f) helpAutoHideAt = Time.time + 15f;
+                return;
+            }
+            if (helpRequested) { showHelp = true; helpRequested = false; helpAutoHideAt = -1f; }
             if (GameInput.HelpDown) showHelp = !showHelp;
             if (showHelp && Time.time > helpAutoHideAt && helpAutoHideAt > 0f)
             {
@@ -48,7 +58,7 @@ namespace Fishy
 
         void OnGUI()
         {
-            if (Player == null || Shop.IsOpen) return;
+            if (Player == null || Shop.IsOpen || GameMenu.Open) return;
             Styles();
             float s = scale;
             var stats = Player.Stats;

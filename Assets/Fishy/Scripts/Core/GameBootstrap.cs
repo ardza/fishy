@@ -22,6 +22,7 @@ namespace Fishy
             GameState.Reset();
             Progression.Load();
             Look.ApplyGlobals();
+            Settings.Load();
             Sfx.Init();
             BuildWorld();
             var player = BuildPlayer(new Vector3(0f, 0.1f, -3f));
@@ -35,6 +36,10 @@ namespace Fishy
             var shop = new GameObject("Bait Shack Shop").AddComponent<Shop>();
             shop.Player = player;
             shop.Counter = ShackPosition + new Vector3(0f, 0f, 2.2f);
+            var menu = new GameObject("Menus").AddComponent<GameMenu>();
+            menu.Player = player;
+            menu.Shop = shop;
+            menu.Cam = cam;
 
             LostCoins.SpawnIfAny();
         }

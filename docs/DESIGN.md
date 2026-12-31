@@ -46,6 +46,7 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 - Sound, all synthesized in code: splashes, plops, bite bloops, cast and swing whooshes, reel ratchet, line snap, yoink slide whistle, bonks, thuds, clangs, grunts, footsteps, coins, shop blips, a sad-trombone death, and a lapping-lake ambience with birds.
 - Five weapons any fisher can buy, each with its own reach, speed, stamina cost and stagger power (Cast-Iron Pan, Canoe Oar, Frozen Mackerel, Frozen Tuna, Swordfish Bill), each upgradeable +1 to +5.
 - Five baits that change which fish come to the bobber and how fast they bite (Bread Crumbs, Wiggly Worms, Stinky Cheese, Shiny Spinner, Mystery Chum).
+- Title screen (camera drifting over the lake, pick your fisher, save summary) and pause menu with saved settings: volume, camera speed, invert Y, rumble.
 - Bait Shack shop with saved progression: stat levels, weapon upgrades, rods, reels, lines, hooks, hats, outfits, boats (coming soon), and Souls-style lost coins.
 
 ## Roadmap

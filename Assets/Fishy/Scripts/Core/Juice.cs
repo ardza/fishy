@@ -106,7 +106,7 @@ namespace Fishy
         void OnGUI()
         {
             var cam = Camera.main;
-            if (cam == null || Shop.IsOpen) return;
+            if (cam == null || Shop.IsOpen || GameMenu.Open) return;
             float now = Time.unscaledTime, s = UIDraw.Scale;
             for (int i = words.Count - 1; i >= 0; i--)
             {

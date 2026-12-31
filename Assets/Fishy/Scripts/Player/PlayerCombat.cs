@@ -186,7 +186,7 @@ namespace Fishy
             if (Time.timeScale < 1f) yield break;
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(seconds);
-            if (!Shop.IsOpen) Time.timeScale = 1f;
+            if (!Shop.IsOpen && !GameMenu.Paused) Time.timeScale = 1f;
         }
 
         void OnDisable()

@@ -14,7 +14,7 @@ namespace Fishy
         public static bool IsOpen { get; private set; }
         static int closedFrame = -1;
         /// <summary>True while open and on the frame it closed, so the closing button press doesn't leak into play.</summary>
-        public static bool Blocking => IsOpen || closedFrame == Time.frameCount;
+        public static bool Blocking => IsOpen || closedFrame == Time.frameCount || GameMenu.Blocking;
         CursorLockMode prevLock;
         bool prevVisible;
 
@@ -51,6 +51,7 @@ namespace Fishy
 
         void Update()
         {
+            if (GameMenu.Open) return;
             if (!IsOpen)
             {
                 if (PlayerNear && GameInput.InteractDown && Player.Rod.IsIdle && !Player.Combat.Busy) Open();
@@ -218,7 +219,7 @@ namespace Fishy
 
         void OnGUI()
         {
-            if (Player == null) return;
+            if (Player == null || GameMenu.Open) return;
             float s = UIDraw.Scale;
 
             if (!IsOpen)

@@ -78,6 +78,14 @@ namespace Fishy
                                   + Progression.EquippedId(GearSlot.Rod) + Progression.EquippedId(GearSlot.Reel)
                                   + Progression.EquippedId(GearSlot.Weapon);
 
+        /// <summary>Switch fisher and remember the choice.</summary>
+        public void PickFisher(FisherKind kind)
+        {
+            if (kind == Kind) return;
+            Rebuild(kind);
+            if (Progression.Data != null) { Progression.Data.fisher = (int)kind; Progression.Save(); }
+        }
+
         public void Rebuild(FisherKind kind)
         {
             if (Rig != null) Destroy(Rig.gameObject);
@@ -138,8 +146,7 @@ namespace Fishy
             int pick = GameInput.FisherPick;
             if (pick >= 0 && (FisherKind)pick != Kind && RodIdle && !CombatBusy)
             {
-                Rebuild((FisherKind)pick);
-                if (Progression.Data != null) { Progression.Data.fisher = pick; Progression.Save(); }
+                PickFisher((FisherKind)pick);
                 var w = WeaponStats.Current(Kind);
                 GameState.Say($"The {Kind}: {w.Name}", FisherBuilder.CoatColor(Kind));
             }
