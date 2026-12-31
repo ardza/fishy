@@ -25,7 +25,7 @@ namespace Fishy
         public static readonly FishSpec PebblePerch = new FishSpec
         {
             Name = "Pebble Perch", Length = 0.5f,
-            Body = Toon.Hex("FF9E3D"), Belly = Toon.Hex("FFE0B5"), Fin = Toon.Hex("FF6F3D"),
+            Body = Toon.Hex("C98A3E"), Belly = Toon.Hex("E6D3A8"), Fin = Toon.Hex("A8652F"),
             Speed = 2.2f, Depth = 0.6f, MaxStamina = 30f, Pull = 0.35f, PullChangeRate = 1.2f,
             Health = 10f, Poise = 5f, Aggressive = false, Damage = 0f, LungeSpeed = 0f, TelegraphTime = 0f,
             Value = 5, SpawnWeight = 5f
@@ -34,7 +34,7 @@ namespace Fishy
         public static readonly FishSpec GrumpyGrouper = new FishSpec
         {
             Name = "Grumpy Grouper", Length = 0.95f,
-            Body = Toon.Hex("6FA86B"), Belly = Toon.Hex("D9EFC4"), Fin = Toon.Hex("4E7F4B"),
+            Body = Toon.Hex("7C8A55"), Belly = Toon.Hex("CFC9A0"), Fin = Toon.Hex("5E6B40"),
             Speed = 1.6f, Depth = 1.1f, MaxStamina = 60f, Pull = 0.55f, PullChangeRate = 1f,
             Health = 45f, Poise = 20f, Aggressive = true, Damage = 15f, LungeSpeed = 8f, TelegraphTime = 0.8f,
             Value = 15, SpawnWeight = 3f
@@ -43,7 +43,7 @@ namespace Fishy
         public static readonly FishSpec BruiserBass = new FishSpec
         {
             Name = "Bruiser Bass", Length = 1.6f,
-            Body = Toon.Hex("5C6FB8"), Belly = Toon.Hex("CFD8FF"), Fin = Toon.Hex("3D4A8A"),
+            Body = Toon.Hex("56704F"), Belly = Toon.Hex("D6D2B4"), Fin = Toon.Hex("3F5539"),
             Speed = 1.3f, Depth = 1.8f, MaxStamina = 100f, Pull = 0.75f, PullChangeRate = 0.8f,
             Health = 110f, Poise = 45f, Aggressive = true, Damage = 28f, LungeSpeed = 10f, TelegraphTime = 0.65f,
             Value = 40, SpawnWeight = 1.2f

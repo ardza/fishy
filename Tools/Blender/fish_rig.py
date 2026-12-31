@@ -11,11 +11,12 @@ def lin(h):
     return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c] + [1]
 
 FISH = {
-    "PebblePerch":   dict(L=0.5,  body="FF9E3D", belly="FFE0B5", fin="FF6F3D", stripe="FFC46B", angry=False, chunky=1.0),
-    "GrumpyGrouper": dict(L=0.95, body="6FA86B", belly="D9EFC4", fin="4E7F4B", stripe="5A9157", angry=True,  chunky=1.15),
-    "BruiserBass":   dict(L=1.6,  body="5C6FB8", belly="CFD8FF", fin="3D4A8A", stripe="4A5CA0", angry=True,  chunky=1.1),
+    "PebblePerch":   dict(L=0.5,  body="C98A3E", belly="E6D3A8", fin="A8652F", stripe="8E6A35", angry=False, chunky=0.85),
+    "GrumpyGrouper": dict(L=0.95, body="7C8A55", belly="CFC9A0", fin="5E6B40", stripe="5B6A3E", angry=True,  chunky=0.95),
+    "BruiserBass":   dict(L=1.6,  body="56704F", belly="D6D2B4", fin="3F5539", stripe="445A3E", angry=True,  chunky=0.9),
 }
-INK, WHITE = "23202E", "FFFFFF"
+INK, WHITE = "1E1C24", "F4F1EA"
+SMOOTH = {INK, WHITE}   # eyes are smooth, everything else low-poly facets
 
 def smoothstep(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
@@ -49,10 +50,10 @@ def build(name, at=(0, 0, 0), collection=None):
             for f in v.link_faces: fs.add(f)
             for g, w in (wfn(v.co) if wfn else weights(v.co.y)).items():
                 if w > 1e-4: v[dl][G.index(g)] = w
-        for f in fs: f.material_index = idx; f.smooth = True
+        for f in fs: f.material_index = idx; f.smooth = color in SMOOTH
 
     # Body: rings of ellipses along Y with a fishy radius profile; belly colour on the lower half.
-    rings, segs = 28, 32
+    rings, segs = 11, 9
     def prof(s):  # s 0 nose .. 1 tail root
         return (math.sin(math.pi * min(1, s ** 0.75)) ** 0.8) * (1 - 0.65 * smoothstep(0.6, 1.0, s)) + 0.02
     ring_verts = []
@@ -60,7 +61,7 @@ def build(name, at=(0, 0, 0), collection=None):
         s = i / rings
         y = -0.5 * L + s * 0.82 * L
         r = prof(s)
-        rw, rh = 0.21 * L * r * ch, 0.29 * L * r * ch
+        rw, rh = 0.15 * L * r * ch, 0.26 * L * r * ch
         row = []
         for j in range(segs):
             a = j / segs * math.tau
@@ -84,7 +85,7 @@ def build(name, at=(0, 0, 0), collection=None):
     for f in body_faces:
         cz = sum(v.co.z for v in f.verts) / len(f.verts); cy = sum(v.co.y for v in f.verts) / len(f.verts)
         stripe = abs(((cy / L) * 6.0) % 1.0 - 0.5) < 0.12 and cz > 0 and -0.2 * L < cy < 0.2 * L
-        f.material_index = cl if cz < -0.05 * L else (cs if stripe else cb); f.smooth = True
+        f.material_index = cl if cz < -0.05 * L else (cs if stripe else cb); f.smooth = False
 
     def ellip(center, radii, rot=(0, 0, 0), segsu=20, segsv=10):
         r = bmesh.ops.create_uvsphere(bm, u_segments=segsu, v_segments=segsv, radius=1)
@@ -118,29 +119,26 @@ def build(name, at=(0, 0, 0), collection=None):
     for s in (1, -1):
         v = fin([(-0.12 * L, -0.06 * L), (0.02 * L, -0.12 * L), (0.0, -0.03 * L)], 0.008 * L, sp["fin"], lambda co: {"Body": 1})
         bmesh.ops.rotate(bm, verts=v, cent=(0, -0.05 * L, -0.06 * L), matrix=Matrix.Rotation(math.radians(55 * s), 3, 'Y'))
-        bmesh.ops.translate(bm, verts=v, vec=(0.19 * L * s * ch, 0, 0))
+        bmesh.ops.translate(bm, verts=v, vec=(0.13 * L * s * ch, 0, 0))
     # Eyes: big whites, pupils looking forward, a shine; brows when angry
     bw = lambda co: {"Body": 1}
     for s in (1, -1):
         ex = 0.15 * L * s * ch
-        finish(ellip((ex, -0.3 * L, 0.07 * L), (0.07 * L, 0.075 * L, 0.085 * L)), WHITE, bw)
-        finish(ellip((ex + 0.035 * L * s, -0.33 * L, 0.06 * L), (0.035 * L, 0.04 * L, 0.048 * L)), INK, bw)
-        finish(ellip((ex + 0.055 * L * s, -0.345 * L, 0.08 * L), (0.012 * L, 0.012 * L, 0.014 * L)), WHITE, bw)
+        ex = 0.085 * L * s * ch
+        finish(ellip((ex + 0.01 * L * s, -0.29 * L, 0.07 * L), (0.075 * L, 0.075 * L, 0.078 * L), segsu=20, segsv=12), WHITE, bw)
+        finish(ellip((ex + 0.08 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.015 * L, 0.015 * L), segsu=10, segsv=6), INK, bw)
         if sp["angry"]:
-            v = ellip((ex + 0.01 * L * s, -0.31 * L, 0.165 * L), (0.075 * L, 0.03 * L, 0.018 * L))
-            bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.31 * L, 0.165 * L), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
+            v = ellip((ex + 0.02 * L * s, -0.29 * L, 0.155 * L), (0.06 * L, 0.02 * L, 0.014 * L), segsu=6, segsv=4)
+            bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.29 * L, 0.155 * L), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
             finish(v, INK, bw)
     # Lips and teeth
-    finish(ellip((0, -0.5 * L, -0.03 * L), (0.07 * L, 0.035 * L, 0.035 * L)), "FF5D73", bw)
+    finish(ellip((0, -0.5 * L, -0.03 * L), (0.06 * L, 0.03 * L, 0.025 * L), segsu=8, segsv=4), "6E4A3A", bw)
     if sp["angry"]:
         for s in (1, -1):
             r = bmesh.ops.create_cube(bm, size=1)
             bmesh.ops.transform(bm, matrix=Matrix.Translation((0.028 * L * s, -0.515 * L, -0.06 * L)) @ Matrix.Diagonal((0.022 * L, 0.012 * L, 0.03 * L, 1)), verts=r["verts"])
             finish(r["verts"], WHITE, bw)
-    else:
-        # Cheeky blush for the small one
-        for s in (1, -1):
-            finish(ellip((0.16 * L * s, -0.38 * L, -0.04 * L), (0.02 * L, 0.03 * L, 0.018 * L)), "FF9FB8", bw)
+
 
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     for h in MATS:
@@ -178,9 +176,9 @@ else:
     g = bpy.data.objects.new("Ground", bpy.data.meshes.new("G")); sc.collection.objects.link(g)
     gbm = bmesh.new(); bmesh.ops.create_grid(gbm, x_segments=1, y_segments=1, size=30); gbm.to_mesh(g.data); gbm.free()
     gm = bpy.data.materials.new("Sand"); gm.use_nodes = True
-    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = lin("FFE39A"); g.data.materials.append(gm)
+    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = lin("6F8F4E"); g.data.materials.append(gm)
     w = bpy.data.worlds.new("Sky"); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = lin("A8DDFF")
+    w.node_tree.nodes["Background"].inputs[0].default_value = lin("9FC3DA")
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", 'SUN')); sc.collection.objects.link(sun)
     sun.data.energy = 3.2; sun.data.angle = math.radians(6); sun.rotation_euler = (math.radians(45), 0, math.radians(30))
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam")); sc.collection.objects.link(cam); sc.camera = cam
@@ -188,7 +186,7 @@ else:
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 10; sc.cycles.use_denoising = True
     sc.view_settings.view_transform = 'Standard'
     sc.render.resolution_x, sc.render.resolution_y = 854, 480
-    sc.render.use_freestyle = True; sc.render.line_thickness_mode = 'ABSOLUTE'; sc.render.line_thickness = 1.6
+    sc.render.use_freestyle = False; sc.render.line_thickness_mode = 'ABSOLUTE'; sc.render.line_thickness = 1.6
     fs = sc.view_layers[0].freestyle_settings
     ls = fs.linesets.new("Ink") if len(fs.linesets) == 0 else fs.linesets[0]
     if ls.linestyle is None: ls.linestyle = bpy.data.linestyles.new("InkStyle")
