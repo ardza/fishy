@@ -157,18 +157,24 @@ def build(name, at=(0, 0, 0), collection=None):
         ex = 0.15 * L * s * ch
         ex = 0.085 * L * s * ch
         if sp.get("boss"):   # sockets, not big cartoon whites
-            finish(ellip((ex + 0.03 * L * s, -0.3 * L, 0.066 * L), (0.05 * L, 0.045 * L, 0.04 * L), segsu=12, segsv=8), INK, bw)
+            # sunk into the skull: only a sliver stands proud of the head
+            finish(ellip((0.092 * L * s, -0.3 * L, 0.06 * L), (0.035 * L, 0.04 * L, 0.032 * L), segsu=12, segsv=8), INK, bw)
         else:
             finish(ellip((ex + 0.01 * L * s, -0.29 * L, 0.07 * L), (0.075 * L, 0.075 * L, 0.078 * L), segsu=20, segsv=12), WHITE, bw)
         if sp.get("boss"):   # small, deep-set, burning eyes
-            finish(ellip((ex + 0.075 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.03 * L, 0.03 * L), segsu=10, segsv=6), "FFB020", bw)
-            finish(ellip((ex + 0.082 * L * s, -0.315 * L, 0.066 * L), (0.006 * L, 0.012 * L, 0.012 * L), segsu=8, segsv=6), INK, bw)
+            finish(ellip((0.118 * L * s, -0.305 * L, 0.06 * L), (0.01 * L, 0.024 * L, 0.02 * L), segsu=10, segsv=6), "FFB020", bw)
+            finish(ellip((0.125 * L * s, -0.31 * L, 0.06 * L), (0.005 * L, 0.006 * L, 0.014 * L), segsu=8, segsv=6), INK, bw)   # a slit pupil
         else:
             finish(ellip((ex + 0.08 * L * s, -0.31 * L, 0.066 * L), (0.012 * L, 0.015 * L, 0.015 * L), segsu=10, segsv=6), INK, bw)
         if sp["angry"]:
-            bz = 0.1 * L if sp.get("boss") else 0.155 * L   # the boss's heavy brow sits on its skull
-            v = ellip((ex + 0.02 * L * s, -0.29 * L, bz), (0.06 * L, 0.025 * L, 0.016 * L), segsu=6, segsv=4)
-            bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.29 * L, bz), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
+            if sp.get("boss"):   # a heavy bony ridge over each eye, flush with the skull, slanting down to the snout
+                bx, bz = 0.09 * L * s, 0.088 * L
+                v = ellip((bx, -0.3 * L, bz), (0.04 * L, 0.06 * L, 0.014 * L), segsu=6, segsv=4)
+                bmesh.ops.rotate(bm, verts=v, cent=(bx, -0.3 * L, bz), matrix=Matrix.Rotation(math.radians(-18), 3, 'X') @ Matrix.Rotation(math.radians(-20 * s), 3, 'Y'))
+            else:
+                bz = 0.155 * L
+                v = ellip((ex + 0.02 * L * s, -0.29 * L, bz), (0.06 * L, 0.02 * L, 0.014 * L), segsu=6, segsv=4)
+                bmesh.ops.rotate(bm, verts=v, cent=(ex, -0.29 * L, bz), matrix=Matrix.Rotation(math.radians(-28 * s), 3, 'Y'))
             finish(v, INK, bw)
     # Lips and teeth
     finish(ellip((0, -0.5 * L, -0.03 * L), (0.06 * L, 0.03 * L, 0.025 * L), segsu=8, segsv=4), "6E4A3A", bw)

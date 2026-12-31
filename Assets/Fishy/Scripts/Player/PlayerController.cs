@@ -201,6 +201,7 @@ namespace Fishy
                 if (CombatBusy || IsEating) speed *= 0.25f;
                 if (Stats.Blocking) speed *= 0.45f;
                 if (Rod != null && Rod.Aiming) speed *= 0.5f;
+                if (Rod != null) speed *= Rod.MoveScale;
                 horiz = wish * speed;
 
                 if (Rod != null && Rod.FaceDirection(out var rodFace)) Face(rodFace, TurnSpeed);

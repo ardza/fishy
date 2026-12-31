@@ -44,7 +44,12 @@ namespace Fishy
         public int LastYankFrame { get; private set; } = -1;
 
         public bool IsIdle => Current == State.Idle;
-        public bool LocksMovement => Current == State.Bite || Current == State.Reeling || Current == State.ReadyToYank;
+        /// <summary>
+        /// You can walk with a fish on: slowly, still facing it. Walking never reels the line in: the fish stays
+        /// where it is and the line pays out or gathers slack (see KeepFishPut). Sideways steps still steer against it.
+        /// </summary>
+        public bool LocksMovement => false;
+        public float MoveScale => Current == State.Reeling || Current == State.ReadyToYank || Current == State.Bite ? 0.4f : 1f;
         public bool Aiming => Current == State.Charging || (Current == State.Idle && Player != null && Player.Mode == PlayerMode.Rod && GameInput.SecondaryHeld);
         public bool WantsFish => Current == State.Waiting && ClaimedBy == null && bobber != null && bobber.InWater;
         public Vector3 BobberPosition => bobber != null ? bobber.transform.position : transform.position;
@@ -150,12 +155,14 @@ namespace Fishy
                     break;
 
                 case State.Reeling:
+                    KeepFishPut();
                     ReelUpdate(dt);
                     break;
 
                 case State.ReadyToYank:
                     YankTimer -= dt;
                     if (Hooked == null) { Cancel(null); break; }
+                    KeepFishPut();
                     HoldFish(dt, 0);
                     if (GameInput.DodgeOrYankDown) Yank();
                     else if (YankTimer <= 0f)
@@ -455,6 +462,32 @@ namespace Fishy
                 YankTimer = YankWindow;
                 GameState.Say("It's tired! YANK IT!", Toon.Yellow);
             }
+        }
+
+        Vector3 lastFeet;
+        int lastFeetFrame = -10;
+
+        /// <summary>
+        /// When you walk, the fish stays put: the line lengthens if you step back and slackens if you step in,
+        /// instead of the fish being dragged along with you.
+        /// </summary>
+        void KeepFishPut()
+        {
+            if (Hooked == null) return;
+            Vector3 feet = transform.position;
+            if (lastFeetFrame >= Time.frameCount - 1)
+            {
+                Vector3 toFish = Hooked.transform.position - feet;
+                toFish.y = 0f;
+                if (toFish.sqrMagnitude > 0.01f)
+                {
+                    float stepAway = Vector3.Dot(feet - lastFeet, -toFish.normalized);
+                    lineLength += stepAway;
+                    if (stepAway < 0f) Tension = Mathf.Max(0f, Tension + stepAway * 0.15f);   // stepping in gives slack
+                }
+            }
+            lastFeet = feet;
+            lastFeetFrame = Time.frameCount;
         }
 
         /// <summary>Places the hooked fish on its arc out in the water, swinging toward its pull.</summary>
