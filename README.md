@@ -1,8 +1,8 @@
 # Fishy (working title)
 
-A silly cartoon co-op fishing game with Souls-style melee. Catch fish, yank them onto the beach and fight them. No guns. Built in **Unity 6.3** (Universal 3D / URP).
+A silly low-poly co-op fishing game with Souls-style melee. Catch fish, yank them onto the beach and fight them. No guns. Built in **Unity 6.3** (Universal 3D / URP).
 
-The world builds itself from code when you press Play: no scenes or prefabs to set up. The fishers and fish are rigged, animated models made in Blender by scripts in `Tools/Blender`, and everything is drawn with a cartoon toon shader with ink outlines, an animated sea and a gradient sky.
+The world builds itself from code when you press Play: no scenes or prefabs to set up. The fishers and fish are rigged, animated models made in Blender by scripts in `Tools/Blender`, in a low-poly style: faceted clothes and scenery, smooth skin, big bulging eyes, muted natural colours, pine woods and an animated lake. (The older cartoon look with ink outlines can be switched back on with `Look.Outlines = true`.)
 
 ## Play the prototype
 
