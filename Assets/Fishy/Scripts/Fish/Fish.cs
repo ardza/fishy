@@ -582,6 +582,7 @@ namespace Fishy
         Vector3 netPos;
         Quaternion netRot;
         bool netTelegraph;
+        float netHeardAt;
 
         void Publish()
         {
@@ -620,6 +621,7 @@ namespace Fishy
             f.transform.rotation = rotation;
             f.netPos = position;
             f.netRot = rotation;
+            f.netHeardAt = Time.unscaledTime;
             return f;
         }
 
@@ -637,6 +639,13 @@ namespace Fishy
             netPos = position;
             netRot = rotation;
             netTelegraph = telegraph;
+            netHeardAt = Time.unscaledTime;
+        }
+
+        /// <summary>Leaving co-op: your fish stop being shared.</summary>
+        public static void ClearNetKeys()
+        {
+            foreach (var f in All) if (f != null && !f.Puppet) f.NetKey = 0;
         }
 
         /// <summary>The owner says it's gone: caught (everyone gets the coins) or got away.</summary>
@@ -664,6 +673,8 @@ namespace Fishy
         void PuppetUpdate(float dt)
         {
             if (Current == State.Dead) { DeadUpdate(dt); return; }
+            // Its owner stopped talking about it (a lost "gone" message): don't leave a ghost behind.
+            if (Time.unscaledTime - netHeardAt > 2.5f) { Destroy(gameObject); return; }
             float k = 1f - Mathf.Exp(-14f * dt);
             transform.position = Vector3.Lerp(transform.position, netPos, k);
             transform.rotation = Quaternion.Slerp(transform.rotation, netRot, k);

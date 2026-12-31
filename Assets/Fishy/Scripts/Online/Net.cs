@@ -52,6 +52,8 @@ namespace Fishy
         public static event Action Connected;
 
         static Net instance;
+        /// <summary>Bumped on every start and stop, so a slow Relay reply from an old attempt is ignored.</summary>
+        static int session;
         static readonly Dictionary<int, RemoteFisher> remotes = new Dictionary<int, RemoteFisher>();
 
         enum Msg : byte { Hello = 1, Welcome = 2, Refuse = 3, State = 4, Look = 5, Left = 6, FishState = 7, FishGone = 8, FishHit = 9, FishBite = 10, Revive = 11 }
@@ -171,6 +173,7 @@ namespace Fishy
             var n = Ensure();
             if (Mode != Role.Offline) return;
             Mode = Role.Starting;
+            int mine = ++session;
             Say(local ? "Starting a local co-op game..." : "Starting co-op...");
             try
             {
@@ -182,7 +185,7 @@ namespace Fishy
                     alloc = await RelayService.Instance.CreateAllocationAsync(MaxPlayers - 1);
                     code = await RelayService.Instance.GetJoinCodeAsync(alloc.AllocationId);
                 }
-                if (n == null || Mode != Role.Starting) return;   // left while waiting
+                if (n == null || mine != session || Mode != Role.Starting) return;   // left while waiting
 
                 var settings = new NetworkSettings(Allocator.Temp);
                 if (!local)
@@ -207,6 +210,7 @@ namespace Fishy
             }
             catch (Exception e)
             {
+                if (mine != session) return;   // an old attempt: don't touch the new one
                 n?.Shutdown();
                 Say("Couldn't start co-op: " + Friendly(e));
             }
@@ -220,6 +224,7 @@ namespace Fishy
             code = (code ?? "").Trim();
             if (code.Length == 0) { Say("Type the host's join code first."); return; }
             Mode = Role.Starting;
+            int mine = ++session;
             Say("Joining " + code + "...");
             try
             {
@@ -237,7 +242,7 @@ namespace Fishy
                     await SignIn();
                     join = await RelayService.Instance.JoinAllocationAsync(code);
                 }
-                if (n == null || Mode != Role.Starting) return;
+                if (n == null || mine != session || Mode != Role.Starting) return;
 
                 var settings = new NetworkSettings(Allocator.Temp);
                 if (!direct)
@@ -257,6 +262,7 @@ namespace Fishy
             }
             catch (Exception e)
             {
+                if (mine != session) return;
                 n?.Shutdown();
                 Say("Couldn't join: " + Friendly(e));
             }
@@ -277,6 +283,7 @@ namespace Fishy
 
         void Shutdown()
         {
+            session++;
             if (driver.IsCreated)
             {
                 foreach (var p in peers) if (p.Conn.IsCreated) driver.Disconnect(p.Conn);
@@ -291,6 +298,8 @@ namespace Fishy
             foreach (var r in remotes.Values) if (r != null) Destroy(r.gameObject);
             remotes.Clear();
             RemovePuppetFish(-1);
+            Fish.ClearNetKeys();   // our fish go back to being only ours
+            recentlyGone.Clear();
             hosting = false;
             refusedBecause = null;
             Mode = Role.Offline;
@@ -366,7 +375,7 @@ namespace Fishy
             RemoveRemote(p.Id, true);
             RemovePuppetFish(p.Id);
             foreach (var o in peers)
-                if (o.Welcomed && Begin(reliable, o.Conn, Msg.Left, out var w)) { w.WriteByte((byte)p.Id); driver.EndSend(w); }
+                if (o.Welcomed && Begin(reliable, o.Conn, Msg.Left, out var w)) { w.WriteByte((byte)p.Id); End(w); }
         }
 
         void HostReceive(Peer p, ref DataStreamReader r)
@@ -387,7 +396,7 @@ namespace Fishy
 
                 p.Welcomed = true;
                 p.KickAt = 0f;
-                if (Begin(reliable, p.Conn, Msg.Welcome, out var w)) { w.WriteByte((byte)p.Id); driver.EndSend(w); }
+                if (Begin(reliable, p.Conn, Msg.Welcome, out var w)) { w.WriteByte((byte)p.Id); End(w); }
                 // Tell the newcomer what everyone looks like, the host included.
                 looks[LocalId] = MyLook();
                 foreach (var l in looks.Values) SendLook(p.Conn, l);
@@ -404,7 +413,7 @@ namespace Fishy
                 s.Id = p.Id;   // never trust the id a client claims
                 ApplyState(s);
                 foreach (var o in peers)
-                    if (o != p && o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); driver.EndSend(w); }
+                    if (o != p && o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); End(w); }
             }
             else if (type == Msg.FishState || type == Msg.FishGone || type == Msg.FishHit || type == Msg.FishBite || type == Msg.Revive)
             {
@@ -428,7 +437,7 @@ namespace Fishy
 
         void Refuse(Peer p, string reason)
         {
-            if (Begin(reliable, p.Conn, Msg.Refuse, out var w)) { WriteStr(ref w, reason); driver.EndSend(w); }
+            if (Begin(reliable, p.Conn, Msg.Refuse, out var w)) { WriteStr(ref w, reason); End(w); }
             p.KickAt = Time.unscaledTime + 1.5f;   // give the message time to arrive
         }
 
@@ -443,7 +452,7 @@ namespace Fishy
                     {
                         w.WriteInt(Protocol);
                         WriteStr(ref w, GameVersion);
-                        driver.EndSend(w);
+                        End(w);
                     }
                 }
                 else if (t == NetworkEvent.Type.Data) ClientReceive(ref r);
@@ -572,9 +581,9 @@ namespace Fishy
             if (hosting)
             {
                 foreach (var o in peers)
-                    if (o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); driver.EndSend(w); }
+                    if (o.Welcomed && Begin(unreliable, o.Conn, Msg.State, out var w)) { WriteState(ref w, s); End(w); }
             }
-            else if (Begin(unreliable, server, Msg.State, out var w)) { WriteState(ref w, s); driver.EndSend(w); }
+            else if (Begin(unreliable, server, Msg.State, out var w)) { WriteState(ref w, s); End(w); }
         }
 
         // ---------- remote fishers ----------
@@ -660,11 +669,11 @@ namespace Fishy
             var pipe = m.Type == Msg.FishState ? unreliable : reliable;
             if (!hosting)
             {
-                if (Begin(pipe, server, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+                if (Begin(pipe, server, m.Type, out var w)) { WriteFish(ref w, m); End(w); }
                 return;
             }
             foreach (var p in peers)
-                if (p.Welcomed && (m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+                if (p.Welcomed && (m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); End(w); }
         }
 
         /// <summary>Host: a fish message from a client. Pass it on and/or handle it here.</summary>
@@ -674,9 +683,20 @@ namespace Fishy
             foreach (var p in peers)
             {
                 if (p == sender || !p.Welcomed) continue;
-                if ((m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); driver.EndSend(w); }
+                if ((m.To == Everyone || m.To == p.Id) && Begin(pipe, p.Conn, m.Type, out var w)) { WriteFish(ref w, m); End(w); }
             }
             if (m.To == Everyone || m.To == LocalId) HandleFish(m);
+        }
+
+        // Fish that just ended. A late, out-of-order state update for one mustn't bring it back as a ghost.
+        static readonly Dictionary<uint, float> recentlyGone = new Dictionary<uint, float>();
+
+        static bool JustGone(uint key)
+        {
+            if (!recentlyGone.TryGetValue(key, out float at)) return false;
+            if (Time.unscaledTime - at < 5f) return true;
+            recentlyGone.Remove(key);
+            return false;
         }
 
         static void HandleFish(FishMsg m)
@@ -686,6 +706,7 @@ namespace Fishy
                 case Msg.FishState:
                 {
                     if ((m.Key >> 24) == (uint)LocalId) return;   // our own fish echoed back
+                    if (JustGone(m.Key)) return;
                     var f = Fish.Find(m.Key);
                     if (f == null) f = Fish.SpawnPuppet(m.Spec, m.Key, m.Position, m.Rotation);
                     if (f.Puppet) f.ApplyNet((Fish.State)m.State, m.Position, m.Rotation, m.Health, m.Telegraph);
@@ -693,6 +714,7 @@ namespace Fishy
                 }
                 case Msg.FishGone:
                 {
+                    recentlyGone[m.Key] = Time.unscaledTime;
                     var f = Fish.Find(m.Key);
                     if (f != null && f.Puppet) f.NetGone(m.Caught, m.Value);
                     break;
@@ -780,6 +802,12 @@ namespace Fishy
 
         // ---------- messages ----------
 
+        void End(DataStreamWriter w)
+        {
+            int result = driver.EndSend(w);
+            if (result < 0) Debug.LogWarning("[Fishy co-op] A message didn't send (error " + result + ").");
+        }
+
         bool Begin(NetworkPipeline pipe, NetworkConnection c, Msg type, out DataStreamWriter w)
         {
             if (driver.BeginSend(pipe, c, out w) != 0) return false;
@@ -797,7 +825,7 @@ namespace Fishy
             WriteStr(ref w, l.Gear.Rod);
             WriteStr(ref w, l.Gear.Reel);
             WriteStr(ref w, l.Gear.Weapon);
-            driver.EndSend(w);
+            End(w);
         }
 
         static LookMsg ReadLook(ref DataStreamReader r)

@@ -72,6 +72,7 @@ namespace Fishy
                 GameState.Say($"Invite code {Net.JoinCode} copied: send it to your friends", Toon.Lime);
             }
             if (screen == Screen.Title) Play();
+            else if (screen == Screen.Pause) Time.timeScale = 1f;   // co-op started from the pause menu
         }
 
         static bool JoinCodeIsRelay => Net.JoinCode != null && Net.JoinCode != "LOCAL";
@@ -110,7 +111,8 @@ namespace Fishy
             page = Page.Main;
             row = 0;
             openedAt = Time.unscaledTime;
-            Time.timeScale = 0f;
+            // In co-op the world keeps going for your friends (and your fish), so only solo pauses time.
+            if (!Net.Online) Time.timeScale = 0f;
             GameInput.StopRumble();
             FreeCursor();
             Sfx.Ui(Sfx.S.Blip, 0.5f);
@@ -280,13 +282,14 @@ namespace Fishy
                             rows.Add(new Row { Title = "Host co-op", Blurb = Net.Busy ? "Starting..." : "Let friends join this game", Disabled = Net.Busy, Act = () => Net.Host() });
                         rows.Add(new Row { Title = "Controls", Blurb = "Show the controls panel", Act = () => { HUD.ShowControls(); Play(); } });
                     }
-                    rows.Add(new Row { Title = "Settings", Blurb = "Volume, camera, rumble", Act = () => GoTo(Page.Settings) });
+                    rows.Add(new Row { Title = "Settings", Blurb = "Volume, music, camera, rumble", Act = () => GoTo(Page.Settings) });
                     if (!title) rows.Add(new Row { Title = "Title screen", Blurb = "Your progress is saved", Act = ShowTitle });
                     rows.Add(new Row { Title = "Quit", Blurb = "Your progress is saved", Act = () => GoTo(Page.ConfirmQuit) });
                     break;
 
                 case Page.Settings:
                     rows.Add(new Row { Title = "Volume", Value = Bar(Settings.Volume, 10), Adjust = d => Settings.SetVolume(Settings.Volume + d) });
+                    rows.Add(new Row { Title = "Music", Value = Bar(Settings.Music, 10), Adjust = d => Settings.SetMusic(Settings.Music + d) });
                     rows.Add(new Row { Title = "Camera speed", Value = Bar(Settings.CameraSpeed, 10), Adjust = d => Settings.SetCameraSpeed(Settings.CameraSpeed + d) });
                     rows.Add(new Row { Title = "Invert camera Y", Value = Settings.InvertY ? "On" : "Off", Adjust = d => Settings.SetInvertY(!Settings.InvertY) });
                     rows.Add(new Row { Title = "Controller rumble", Value = Settings.Rumble ? "On" : "Off", Adjust = d => { Settings.SetRumble(!Settings.Rumble); if (Settings.Rumble) GameInput.Rumble(0.4f, 0.4f, 0.15f); } });

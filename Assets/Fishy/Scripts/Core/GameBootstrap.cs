@@ -24,6 +24,7 @@ namespace Fishy
             Look.ApplyGlobals();
             Settings.Load();
             Sfx.Init();
+            Music.Begin();
             BuildWorld();
             var player = BuildPlayer(new Vector3(0f, 0.1f, -3f));
             var cam = SetUpCamera(player);

@@ -81,7 +81,8 @@ namespace Fishy
             IsOpen = true;
             prevLock = Cursor.lockState;
             prevVisible = Cursor.visible;
-            Time.timeScale = 0f;
+            if (!Net.Online) Time.timeScale = 0f;   // co-op: the world keeps going
+
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             row = 0;

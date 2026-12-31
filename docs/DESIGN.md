@@ -46,6 +46,7 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 - Sound, all synthesized in code: splashes, plops, bite bloops, cast and swing whooshes, reel ratchet, line snap, yoink slide whistle, bonks, thuds, clangs, grunts, footsteps, coins, shop blips, a sad-trombone death, and a lapping-lake ambience with birds.
 - Five weapons any fisher can buy, each with its own reach, speed, stamina cost and stagger power (Cast-Iron Pan, Canoe Oar, Frozen Mackerel, Frozen Tuna, Swordfish Bill), each upgradeable +1 to +5.
 - Five baits that change which fish come to the bobber and how fast they bite (Bread Crumbs, Wiggly Worms, Stinky Cheese, Shiny Spinner, Mystery Chum).
+- Music written in code: an easy-going acoustic loop (plucked guitar, whistled tune, soft bass, shaker), with drums and a driving bass fading in while a fish fights you.
 - Title screen (camera drifting over the lake, pick your fisher, save summary) and pause menu with saved settings: volume, camera speed, invert Y, rumble.
 - Online co-op, first slice: host from the title or pause menu to get a Relay join code, friends type or paste it to join (up to 4). Everyone sees each other's fishers move, cast, reel and swing, in their own hats, outfits and weapons. Builds that don't match are turned away. Shared fish: a fish you hook shows up for everyone on the line and on the sand, anyone can hit it, it can bite any of you, and when it goes down everyone gets the coins. Your game runs the fish you hooked; friends' games show a copy and send their hits to you.
 - Bait Shack shop with saved progression: stat levels, weapon upgrades, rods, reels, lines, hooks, hats, outfits, boats (coming soon), and Souls-style lost coins.
@@ -54,7 +55,7 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 
 1. **Feel pass** (after first play-test): tune numbers in `FishSpec`, `WeaponStats`, `FishingRod` and `PlayerStats`.
 2. **More to unlock:** first weapons (with low-poly models) and baits done; next, weapon specials (e.g. the mackerel slowing fish), consumable bait, more hats and outfits.
-3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words); music and a mix pass after the play-test.
+3. **Sound and juice:** first pass done (synthesized effects, screen shake, pop-up words, music with a fight layer); a mix pass after the play-test.
 4. **First boss fish:** a hyper-detailed, serious boss with a multi-phase fight.
 5. **Boats:** fight from a boat and in open water.
 6. **Online co-op:** first slice built (Unity Relay join codes over Unity Transport, version check, friends' fishers shown and animated). Shared fish done (owned by whoever hooked it, everyone fights it, everyone gets the coins). Friends' bobbers and lines show; a downed friend can be revived by feeding them a snack (hold the snack button next to them for 1.5 s), otherwise they respawn after 20 s and drop their coins as in solo.
