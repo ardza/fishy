@@ -31,6 +31,7 @@ STYLE = {
 }
 st = STYLE[KIND]; H, W = st["H"], st["W"]
 INK, WHITE = "1E1C24", "F4F1EA"
+SMOOTH = {st["skin"], WHITE, INK, st.get("stubble", "")}   # skin and eyes are smooth; clothes keep the low-poly facets
 
 # ---------------- skeleton ----------------
 ankleZ = 0.085
@@ -101,8 +102,9 @@ def add(geom_fn, color, weight_fn):
         tot = sum(ws.values()) or 1
         for bn, w in ws.items():
             if w > 0: v[dl][GROUPS.index(bn)] = w / tot
+    smooth = color in SMOOTH
     for f in faces:
-        f.material_index = mi; f.smooth = False
+        f.material_index = mi; f.smooth = smooth
 
 def M_of(center, rot=(0, 0, 0), scale=(1, 1, 1)):
     return Matrix.Translation(center) @ Euler([math.radians(a) for a in rot]).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
@@ -223,6 +225,13 @@ if KIND == "Anchor":
     add(loft([(neckZ - 0.04, 0.085, 0.078, 0, 0.012), (neckZ + 0.03, 0.075, 0.07, 0, 0.012)], segs=8), st["strap"], neck_w)
 
 # ---------------- arms and hands ----------------
+def rod_piece(T):
+    """A rounded finger segment: a short capsule-ish sphere stretched by T (unit size along Z)."""
+    def g(bm):
+        r = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.5)
+        bmesh.ops.transform(bm, matrix=T, verts=r["verts"])
+    return g
+
 def finger_chain(base, down, inward, side_dir, length, width, curl, segs=(0.55, 0.45)):
     """Two flat boxes for a finger, bending toward the palm by `curl` degrees at each joint."""
     pieces = []
@@ -249,56 +258,70 @@ for s, n in ((1, "L"), (-1, "R")):
         add(tube([sh + Vector((0, 0, 0.03)), sh + Vector((0.005 * s, 0, -0.08)), elbow + Vector((0, 0, 0.02)), elbow - Vector((0, 0, 0.03)), wrist + Vector((0, 0, 0.03))],
                  [0.06 * ar, 0.055 * ar, 0.048 * ar, 0.046 * ar, 0.042 * ar]), st["coat"], armw)
         add(tube([wrist + Vector((0, 0, 0.035)), wrist - Vector((0, 0, 0.005))], [0.046 * ar, 0.045 * ar]), st["strap"] if KIND == "Anchor" else st["coat"], one(f"ForeArm.{n}"))
-        add(tube([wrist + Vector((0, 0, 0.01)), wrist - Vector((0, 0, 0.03))], [0.034, 0.032]), st["skin"], one(f"ForeArm.{n}"))
+        add(tube([wrist + Vector((0, 0, 0.01)), wrist - Vector((0, 0, 0.03))], [0.034, 0.032], segs=12), st["skin"], one(f"ForeArm.{n}"))
     else:
         add(tube([sh + Vector((0, 0, 0.03)), sh + Vector((0.005 * s, 0, -0.08)), elbow + Vector((0, 0, 0.04))], [0.062 * ar, 0.058 * ar, 0.054 * ar]), st["coat"], armw)
         add(tube([elbow + Vector((0, 0, 0.06)), elbow + Vector((0, 0, 0.02))], [0.057 * ar, 0.057 * ar]), "7A2A26", armw)
         add(tube([elbow + Vector((0, 0, 0.03)), elbow - Vector((0, 0, 0.03)), wrist + Vector((0, 0, 0.02)), wrist - Vector((0, 0, 0.03))],
-                 [0.044 * ar, 0.043 * ar, 0.034, 0.032]), st["skin"], armw)
+                 [0.044 * ar, 0.043 * ar, 0.034, 0.032], segs=12), st["skin"], armw)
     # hand: palm, four fingers and a thumb. Palm faces the body (-X*s). Right hand closes into a grip, left is relaxed.
     hw = one(f"Hand.{n}")
     palm_c = wrist + Vector((0.005 * s, 0, -0.055))
-    add(box(palm_c, (0.03, 0.085, 0.09)), st["skin"], hw)
+    add(ellipsoid(palm_c, (0.02, 0.046, 0.05), segs=(12, 8)), st["skin"], hw)
     curl = 75 if n == "R" else 22
     side_axis = Vector((0, 1, 0)) * (-s)           # rotating about this tips fingers toward the palm (-X*s)
     for k, (dy, ln) in enumerate(((-0.03, 0.085), (-0.01, 0.092), (0.01, 0.088), (0.03, 0.074))):
         base = palm_c + Vector((0, dy, -0.045))
         for T in finger_chain(base, (0, 0, -1), None, side_axis, ln, 0.019, curl):
-            add(box((0, 0, 0), (1, 1, 1), M=T), st["skin"], hw)
+            add(rod_piece(T), st["skin"], hw)
     # thumb: from the palm's front edge, pointing forward and down
     tb = palm_c + Vector((-0.012 * s, -0.045, -0.005))
     for T in finger_chain(tb, (0.0, -0.6, -0.8), None, Vector((1, 0, 0)) * 1, 0.07, 0.022, 20 if n == "R" else 8):
-        add(box((0, 0, 0), (1, 1, 1), M=T), st["skin"], hw)
+        add(rod_piece(T), st["skin"], hw)
 
 # ---------------- neck and head ----------------
-add(tube([(0, 0.01, neckZ - 0.03), (0, 0.005, neckZ + 0.06), (0, -0.005, headBase + 0.04)], [0.048, 0.045, 0.05], segs=8), st["skin"], neck_w)
+add(tube([(0, 0.01, neckZ - 0.03), (0, 0.005, neckZ + 0.06), (0, -0.005, headBase + 0.04)], [0.048, 0.045, 0.05], segs=16), st["skin"], neck_w)
 hb = headBase
 # tall, slightly pear-shaped head: narrow jaw, wide cranium, domed top
-head_rings = [(hb - 0.005, 0.045, 0.045, 0, -0.02),
-              (hb + 0.03, 0.085, 0.085, 0, -0.012),
-              (hb + 0.09, 0.105, 0.11, 0, 0.0),
-              (hb + 0.17, 0.118, 0.125, 0, 0.008),
-              (hb + 0.25, 0.125, 0.13, 0, 0.012),
-              (hb + 0.32, 0.115, 0.12, 0, 0.012),
-              (hb + 0.37, 0.085, 0.09, 0, 0.01),
-              (hb + 0.398, 0.035, 0.04, 0, 0.008)]
-add(loft(head_rings, segs=12), st["skin"], one("Head"))
+key_rings = [(hb - 0.005, 0.045, 0.045, 0, -0.02),
+             (hb + 0.03, 0.085, 0.085, 0, -0.012),
+             (hb + 0.09, 0.105, 0.11, 0, 0.0),
+             (hb + 0.17, 0.118, 0.125, 0, 0.008),
+             (hb + 0.25, 0.125, 0.13, 0, 0.012),
+             (hb + 0.32, 0.115, 0.12, 0, 0.012),
+             (hb + 0.37, 0.085, 0.09, 0, 0.01),
+             (hb + 0.398, 0.035, 0.04, 0, 0.008)]
+def catmull(rings, steps=3):
+    """Smooth the head profile: Catmull-Rom between key rings."""
+    out = []
+    for i in range(len(rings) - 1):
+        p0 = rings[max(i - 1, 0)]; p1 = rings[i]; p2 = rings[i + 1]; p3 = rings[min(i + 2, len(rings) - 1)]
+        for k in range(steps):
+            t = k / steps
+            out.append(tuple(0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t ** 3)
+                             for a, b, c, d in zip(p0, p1, p2, p3)))
+    out.append(rings[-1])
+    return out
+head_rings = catmull(key_rings)
+add(loft(head_rings + [(hb + 0.402, 0.008, 0.008, 0, 0.008)], segs=24), st["skin"], one("Head"))
 fz = lambda z: -0.125 + 0.0  # face plane depth (front is -Y)
 # ears
 for s in (1, -1):
-    add(ellipsoid((0.122 * s, 0.015, hb + 0.17), (0.022, 0.04, 0.055), rot=(0, 0, 15 * s), segs=(8, 5)), st["skin"], one("Head"))
+    add(ellipsoid((0.122 * s, 0.015, hb + 0.17), (0.022, 0.04, 0.055), rot=(0, 0, 15 * s), segs=(14, 8)), st["skin"], one("Head"))
 # big bulging eyes with small pupils (a little cross-eyed and worried)
 eyeZ = hb + 0.225
 for s in (1, -1):
     ec = Vector((0.052 * s, -0.115, eyeZ))
-    add(ellipsoid(ec, (0.05, 0.045, 0.052), segs=(12, 8)), WHITE, one("Head"))
-    add(ellipsoid(ec + Vector((-0.012 * s, -0.043, 0.004)), (0.013, 0.008, 0.013), segs=(8, 5)), INK, one("Head"))
+    add(ellipsoid(ec, (0.05, 0.045, 0.052), segs=(20, 12)), WHITE, one("Head"))
+    add(ellipsoid(ec + Vector((-0.012 * s, -0.043, 0.004)), (0.013, 0.008, 0.013), segs=(12, 8)), INK, one("Head"))
     # eyelid hint and brows
     add(box(ec + Vector((0, -0.01, 0.06)), (0.075, 0.02, 0.018), rot=(0, (-14 if KIND == "Gutter" else 10) * s, 0)), st["brows"], one("Head"))
 # nose: a long angular wedge
 add(lambda b: None, st["skin"], one("Head"))
 def nose(bm):
-    r = bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=0.03, radius2=0.012, depth=0.07)
+    r = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)
+    bmesh.ops.transform(bm, matrix=M_of((0, -0.135, eyeZ - 0.075), (-20, 0, 0), (0.026, 0.045, 0.03)), verts=r["verts"])
+    return
     bmesh.ops.transform(bm, matrix=M_of((0, -0.15, eyeZ - 0.065), (100, 0, 0), (1, 1, 1)), verts=r["verts"])
 add(nose, st["skin"], one("Head"))
 # mouth: a small flat line, slightly off-centre
@@ -315,7 +338,12 @@ if st["hair_style"] == "beard":
     for s in (1, -1):
         add(box((0.11 * s, 0.03, hb + 0.18), (0.03, 0.12, 0.08)), st["hair"], one("Head"))
 if st.get("stubble"):
-    add(loft([(hb + 0.0, 0.06, 0.06, 0, -0.016), (hb + 0.04, 0.092, 0.09, 0, -0.012), (hb + 0.1, 0.108, 0.113, 0, -0.001)], segs=12, cap_top=False), st["stubble"], one("Head"))
+    # stubble: the jaw part of the head, 4% bigger, on the front half only
+    jaw = [(z, rx * 1.04 + 0.002, ry * 1.04 + 0.002, cx, cy - 0.001) for (z, rx, ry, cx, cy) in head_rings if z < hb + 0.12]
+    before = set(bm.verts)
+    add(loft(jaw, segs=24, cap_top=False), st["stubble"], one("Head"))
+    back = [v for v in bm.verts if v not in before and v.co.y > 0.02]
+    bmesh.ops.delete(bm, geom=back, context='VERTS')
 
 def scale_head(bm, everything=False):
     hi = GROUPS.index("Head")
