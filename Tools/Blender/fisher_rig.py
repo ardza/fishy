@@ -496,7 +496,7 @@ def ease(t): return t * t * (3 - 2 * t)
 
 def cast(p):
     # 0..0.45 wind back over the shoulder, 0.45..0.6 whip forward, 0.6..1 follow through and settle
-    back = {"UpperArm.R": (-170, 0, -15), "ForeArm.R": (-70, 0, 0), "Hand.R": (25, 0, 0), "Chest": (6, 0, -25), "Head": (0, 0, 10),
+    back = {"UpperArm.R": (-192, 0, 45), "ForeArm.R": (-50, 0, 0), "Hand.R": (20, 0, 0), "Chest": (8, 0, -25), "Head": (0, 0, 10),
             "UpperArm.L": (-40, 0, 20), "ForeArm.L": (-50, 0, 0), "Thigh.R": (10, 0, 0), "Thigh.L": (-8, 0, 0), "Shin.R": (8, 0, 0)}
     whip = {"UpperArm.R": (-75, 0, -5), "ForeArm.R": (-15, 0, 0), "Hand.R": (-30, 0, 0), "Chest": (-12, 0, 15), "Head": (6, 0, -6),
             "UpperArm.L": (10, 0, 15), "ForeArm.L": (-30, 0, 0), "Thigh.L": (-15, 0, 0), "Shin.L": (10, 0, 0), "Thigh.R": (12, 0, 0), "loc": (0, -0.04, 0)}
@@ -545,7 +545,7 @@ def attack_light(p):
     return lerp_pose(hit, rest, ease((p - 0.45) / 0.55))
 
 def attack_heavy(p):
-    wind = {"UpperArm.R": (-175, 0, -10), "ForeArm.R": (-60, 0, 0), "Hand.R": (30, 0, 0), "UpperArm.L": (-170, 0, 10), "ForeArm.L": (-60, 0, 0),
+    wind = {"UpperArm.R": (-192, 0, 40), "ForeArm.R": (-50, 0, 0), "Hand.R": (25, 0, 0), "UpperArm.L": (-186, 0, -40), "ForeArm.L": (-55, 0, 0),
             "Chest": (15, 0, -10), "Hips": (6, 0, 0), "Head": (-8, 0, 0), "Thigh.R": (14, 0, 0), "Thigh.L": (-6, 0, 0), "loc": (0, 0.03, 0)}
     slam = {"UpperArm.R": (-50, 0, 0), "ForeArm.R": (-5, 0, 0), "Hand.R": (-40, 0, 0), "UpperArm.L": (-55, 0, 0), "ForeArm.L": (-10, 0, 0),
             "Chest": (-30, 0, 5), "Hips": (-10, 0, 0), "Head": (15, 0, 0), "Thigh.L": (-35, 0, 0), "Shin.L": (40, 0, 0), "Thigh.R": (25, 0, 0), "Shin.R": (30, 0, 0),
@@ -767,9 +767,9 @@ if PREVIEW:
             travel += 0 if SHEET else speeds.get(an, 0) / 24.0
             arm_obj.location = (0, -travel, 0)
             base = Vector((0, -travel, 1.2))
-            off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else Vector((2.9, -3.7, 0.1))
+            off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else (Vector((0.0, -4.6, 0.1)) if os.environ.get("FRONT") else Vector((2.9, -3.7, 0.1)))
             if os.environ.get("CLOSE"):   # close-up on the hands
-                base = Vector((-0.05, -travel - 0.3, 1.0)); off = Vector((float(os.environ.get("CLOSE")), -1.0, 0.35))
+                base = Vector((-0.05, -travel - 0.25, 1.15)); off = Vector((float(os.environ.get("CLOSE")), -1.5, 0.2))
             cam.location = base + off
             cam.rotation_euler = (base - cam.location).to_track_quat('-Z', 'Y').to_euler()
             sc.render.filepath = f"{PREVIEW}/{an}_{fr:04d}.png" if (STILL or SHEET) else f"{PREVIEW}/f_{fr:04d}.png"
