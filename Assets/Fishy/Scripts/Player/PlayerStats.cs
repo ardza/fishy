@@ -111,8 +111,9 @@ namespace Fishy
             GameInput.Rumble(0.9f, 0.6f, 0.3f);
             if (IsDead)
             {
-                GameState.Say("You got eaten. Your coins are where you fell...", Toon.Red);
-                if (Progression.Coins > 0)
+                bool hadCoins = Progression.Coins > 0;
+                GameState.Say(hadCoins ? "You got eaten. Your coins are where you fell..." : "You got eaten.", Toon.Red);
+                if (hadCoins || Progression.HasLostCoins)
                 {
                     Progression.DropCoinsAt(transform.position);
                     LostCoins.SpawnIfAny();

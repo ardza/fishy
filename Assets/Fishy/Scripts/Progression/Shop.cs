@@ -12,6 +12,11 @@ namespace Fishy
     public class Shop : MonoBehaviour
     {
         public static bool IsOpen { get; private set; }
+        static int closedFrame = -1;
+        /// <summary>True while open and on the frame it closed, so the closing button press doesn't leak into play.</summary>
+        public static bool Blocking => IsOpen || closedFrame == Time.frameCount;
+        CursorLockMode prevLock;
+        bool prevVisible;
 
         public PlayerController Player;
         public Vector3 Counter;
@@ -73,6 +78,8 @@ namespace Fishy
         void Open()
         {
             IsOpen = true;
+            prevLock = Cursor.lockState;
+            prevVisible = Cursor.visible;
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -82,12 +89,10 @@ namespace Fishy
         void Close()
         {
             IsOpen = false;
+            closedFrame = Time.frameCount;
             Time.timeScale = 1f;
-            if (GameInput.Current == GameInput.Device.KeyboardMouse)
-            {
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-            }
+            Cursor.lockState = prevLock;
+            Cursor.visible = prevVisible;
         }
 
         void OnDisable()
@@ -238,19 +243,19 @@ namespace Fishy
 
             // Rows
             float ry = ty + 58 * s;
-            float rowH = 62 * s;
+            float rowH = 54 * s;
             var titleS = UIDraw.Style(21);
             var blurbS = UIDraw.Style(16, false);
             var rightS = UIDraw.Style(19, true, TextAnchor.MiddleRight);
             for (int i = 0; i < rows.Count; i++)
             {
-                var rr = new Rect(panel.x + 24 * s, ry + i * (rowH + 8 * s), w - 48 * s, rowH);
-                if (rr.yMax > panel.yMax - 60 * s) break;
+                var rr = new Rect(panel.x + 24 * s, ry + i * (rowH + 6 * s), w - 48 * s, rowH);
+                if (rr.yMax > panel.yMax - 54 * s) break;
                 var rw = rows[i];
                 Color bg = i == row ? Color.white : (rw.Highlight ? Toon.Hex("D8F5C0") : Toon.Hex("FFF1C9"));
                 UIDraw.Box(rr, bg, (i == row ? 4 : 2) * s);
-                GUI.Label(new Rect(rr.x + 18 * s, rr.y + 6 * s, rr.width * 0.65f, 28 * s), rw.Title, titleS);
-                GUI.Label(new Rect(rr.x + 18 * s, rr.y + 32 * s, rr.width * 0.7f, 24 * s), rw.Blurb, blurbS);
+                GUI.Label(new Rect(rr.x + 18 * s, rr.y + 4 * s, rr.width * 0.65f, 26 * s), rw.Title, titleS);
+                GUI.Label(new Rect(rr.x + 18 * s, rr.y + 28 * s, rr.width * 0.7f, 22 * s), rw.Blurb, blurbS);
                 var old = GUI.color;
                 if (rw.Disabled) GUI.color = new Color(1, 1, 1, 0.6f);
                 GUI.Label(new Rect(rr.x, rr.y, rr.width - 18 * s, rr.height), rw.Right, rightS);
@@ -268,7 +273,7 @@ namespace Fishy
             {
                 var fs = UIDraw.Style(22, true, TextAnchor.MiddleCenter);
                 float fw = fs.CalcSize(new GUIContent(flash)).x + 40 * s;
-                var fr = new Rect((Screen.width - fw) / 2f, panel.yMax - 110 * s, fw, 44 * s);
+                var fr = new Rect((Screen.width - fw) / 2f, panel.y - 54 * s, fw, 44 * s);
                 UIDraw.Box(fr, flashColor, 3 * s);
                 GUI.Label(fr, flash, fs);
             }

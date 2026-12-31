@@ -35,7 +35,7 @@ namespace Fishy
         {
             if (Target == null) return;
 
-            if (Shop.IsOpen) return;
+            if (Shop.Blocking) return;
 
             if (GameInput.EscapeDown)
             {

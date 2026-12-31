@@ -80,7 +80,7 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
-            if (Shop.IsOpen) return;
+            if (Shop.Blocking) return;
             if (Player.Mode != PlayerMode.Rod || stats.IsDead)
             {
                 if (Current == State.Recover) Current = State.Idle;

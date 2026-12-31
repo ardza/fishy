@@ -42,6 +42,7 @@ namespace Fishy
             public int lostCoins;
             public float lostX, lostY, lostZ;
             public int totalCaught;
+            public int fisher;
         }
 
         public static SaveData Data { get; private set; }
@@ -130,7 +131,14 @@ namespace Fishy
             }
             if (Data == null) Data = new SaveData();
             if (Data.owned == null) Data.owned = new List<string>();
-            if (Data.weaponLevels == null || Data.weaponLevels.Length < 3) Data.weaponLevels = new int[3];
+            int kinds = Enum.GetValues(typeof(FisherKind)).Length;
+            if (Data.weaponLevels == null) Data.weaponLevels = new int[kinds];
+            else if (Data.weaponLevels.Length < kinds)
+            {
+                var a = Data.weaponLevels;
+                Array.Resize(ref a, kinds);
+                Data.weaponLevels = a;
+            }
             foreach (var g in Catalog)
                 if (g.Price == 0 && !Data.owned.Contains(g.Id)) Data.owned.Add(g.Id);
         }

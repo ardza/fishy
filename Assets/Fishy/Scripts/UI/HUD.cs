@@ -61,8 +61,8 @@ namespace Fishy
             Box(new Rect(x, y, 70 * s, 70 * s), coat, 4 * s);
             GUI.Label(new Rect(x, y, 70 * s, 70 * s), "P1", chip);
             float bx = x + 82 * s;
-            Bar(new Rect(bx, y + 4 * s, 300 * s, 24 * s), stats.Health / stats.MaxHealth, Toon.Red);
-            Bar(new Rect(bx, y + 36 * s, 300 * s * (stats.MaxStamina / 100f), 18 * s), stats.Stamina / stats.MaxStamina, Toon.Lime);
+            Bar(new Rect(bx, y + 4 * s, 300 * s * Mathf.Min(2.2f, stats.MaxHealth / 100f), 24 * s), stats.Health / stats.MaxHealth, Toon.Red);
+            Bar(new Rect(bx, y + 36 * s, 300 * s * Mathf.Min(2.2f, stats.MaxStamina / 100f), 18 * s), stats.Stamina / stats.MaxStamina, Toon.Lime);
             GUI.Label(new Rect(bx, y + 56 * s, 400 * s, 30 * s),
                 $"The {Player.Kind}  ·  Lv {Progression.PlayerLevel}  ·  Snacks ×{stats.Snacks}", small);
 

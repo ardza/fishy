@@ -32,8 +32,9 @@ namespace Fishy
         public static void AddCatch(string name, int value)
         {
             FishCaught++;
-            Progression.AddCoins(value);
+            if (Progression.Data == null) Progression.Load();
             Progression.Data.totalCaught++;
+            Progression.AddCoins(value);
             if (value > BiggestCatchValue)
             {
                 BiggestCatchValue = value;

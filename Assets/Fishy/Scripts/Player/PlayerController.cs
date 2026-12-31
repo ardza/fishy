@@ -53,7 +53,11 @@ namespace Fishy
 
         void Start()
         {
-            if (Rig == null) Rebuild(Kind);
+            if (Rig == null)
+            {
+                if (Progression.Data != null) Kind = (FisherKind)Mathf.Clamp(Progression.Data.fisher, 0, 2);
+                Rebuild(Kind);
+            }
         }
 
         void OnEnable() => Progression.Changed += RefreshLook;
@@ -63,18 +67,20 @@ namespace Fishy
         void RefreshLook()
         {
             if (Rig == null) return;
-            string look = Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit) + Progression.EquippedId(GearSlot.Rod);
-            if (look != builtLook) Rebuild(Kind);
+            if (LookKey() != builtLook) Rebuild(Kind);
         }
 
         string builtLook;
+
+        static string LookKey() => Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit)
+                                  + Progression.EquippedId(GearSlot.Rod) + Progression.EquippedId(GearSlot.Reel);
 
         public void Rebuild(FisherKind kind)
         {
             if (Rig != null) Destroy(Rig.gameObject);
             Kind = kind;
             Rig = FisherBuilder.Build(transform, kind);
-            builtLook = Progression.EquippedId(GearSlot.Hat) + Progression.EquippedId(GearSlot.Outfit) + Progression.EquippedId(GearSlot.Rod);
+            builtLook = LookKey();
             pupilBase = new Vector3[Rig.Pupils.Length];
             for (int i = 0; i < Rig.Pupils.Length; i++) pupilBase[i] = Rig.Pupils[i].localPosition;
             if (Combat != null) Combat.SetWeapon(kind);
@@ -101,7 +107,7 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
-            if (Rig == null || Shop.IsOpen) return;
+            if (Rig == null || Shop.Blocking) return;
 
             if (Stats.IsDead)
             {
@@ -120,6 +126,7 @@ namespace Fishy
             if (pick >= 0 && (FisherKind)pick != Kind && RodIdle && !CombatBusy)
             {
                 Rebuild((FisherKind)pick);
+                if (Progression.Data != null) { Progression.Data.fisher = pick; Progression.Save(); }
                 var w = WeaponStats.For(Kind);
                 GameState.Say($"The {Kind}: {w.Name}", FisherBuilder.CoatColor(Kind));
             }

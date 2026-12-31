@@ -39,7 +39,7 @@ namespace Fishy
         void Update()
         {
             float dt = Time.deltaTime;
-            bool active = pc.Mode == PlayerMode.Fight && !stats.IsDead && !pc.IsDodging && !pc.IsEating && !Shop.IsOpen;
+            bool active = pc.Mode == PlayerMode.Fight && !stats.IsDead && !pc.IsDodging && !pc.IsEating && !Shop.Blocking;
             stats.Blocking = active && phase == Phase.None && GameInput.SecondaryHeld;
 
             if (!active && phase == Phase.Charging) phase = Phase.None;
