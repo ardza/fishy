@@ -1,7 +1,7 @@
 # Fishy fishers, low-poly look: adult proportions, long limbs, hands with fingers, bulging eyes,
 # flat-shaded facets. One skinned mesh, a skeleton with knees and elbows, and the animation set.
 # Blender coordinates: Z up, character faces -Y. Run:  python -I rig_lp.py -- <kind> <out.fbx> [preview_dir action,action...]
-import bpy, bmesh, math, sys
+import bpy, bmesh, math, sys, os
 from mathutils import Vector, Matrix, Quaternion, Euler
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -62,6 +62,8 @@ for s, n in ((1, "L"), (-1, "R")):
         (f"Foot.{n}", (legX * s, 0, ankleZ), (legX * s, -0.2, 0.03), f"Shin.{n}"),
     ]
 BONES.append(("HatPoint", (0, 0.01, headTop - 0.02), (0, 0.01, headTop + 0.1), "Head"))
+# The propeller cap's blades turn on their own bone (the game spins it).
+BONES.append(("Propeller", (0, 0.012, headTop + 0.15 * HS), (0, 0.012, headTop + 0.22 * HS), "Head"))
 # Note: Blender's X+ is the character's LEFT when it faces -Y.
 
 arm_data = bpy.data.armatures.new("FisherSkeleton")
@@ -393,6 +395,68 @@ for g in GROUPS: hat_obj.vertex_groups.new(name=g)
 hat_obj.parent = arm_obj
 hm = hat_obj.modifiers.new("Skeleton", 'ARMATURE'); hm.object = arm_obj
 
+# Shop hats, each its own mesh "Hat_<name>" shaped to this fisher's head; the game shows the one worn.
+# Written before the head is scaled up (like the default hat): head radius ~0.135 near the top, front is -Y.
+def shop_hat(name):
+    global bm, dl
+    bm = bmesh.new(); dl = bm.verts.layers.deform.verify()
+    H = one("Head")
+    if name == "bucket":
+        add(loft([(top - 0.085, 0.142, 0.147, 0, 0.01), (top + 0.01, 0.125, 0.13, 0, 0.01), (top + 0.07, 0.11, 0.122, 0, 0.01)], segs=10), "C8B27A", H)
+        add(loft([(top - 0.07, 0.148, 0.153, 0, 0.01), (top - 0.065, 0.235, 0.24, 0, 0.01), (top - 0.072, 0.235, 0.24, 0, 0.01), (top - 0.077, 0.148, 0.153, 0, 0.01)], segs=10, cap_top=False, cap_bottom=False), "B39D66", H)
+        add(loft([(top - 0.07, 0.145, 0.15, 0, 0.01), (top - 0.04, 0.141, 0.148, 0, 0.01)], segs=10), "5A4E3A", H)
+    elif name == "captain":
+        add(loft([(top - 0.115, 0.141, 0.146, 0, 0.01), (top - 0.075, 0.141, 0.146, 0, 0.01)], segs=10), "22252C", H)
+        add(loft([(top - 0.078, 0.138, 0.143, 0, 0.01), (top - 0.0, 0.15, 0.162, 0, 0.0), (top + 0.04, 0.165, 0.175, 0, -0.01), (top + 0.055, 0.15, 0.16, 0, -0.01)], segs=10), "EDEAE2", H)
+        add(box((0, -0.165, top - 0.11), (0.2, 0.09, 0.016), rot=(-16, 0, 0)), "22252C", H)
+        add(box((0, -0.157, top - 0.045), (0.06, 0.012, 0.045)), "D9B44A", H)
+    elif name == "pirate":
+        add(loft([(top - 0.11, 0.145, 0.148, 0, 0.0), (top - 0.07, 0.25, 0.12, 0, 0.0), (top + 0.03, 0.23, 0.08, 0, 0.0), (top + 0.085, 0.11, 0.04, 0, 0.0)], segs=12), "24232A", H)
+        add(loft([(top - 0.076, 0.252, 0.122, 0, 0.0), (top - 0.064, 0.252, 0.122, 0, 0.0)], segs=12, cap_top=False, cap_bottom=False), "D9B44A", H)
+        add(ellipsoid((0, -0.085, top + 0.01), (0.035, 0.012, 0.032)), "EDEAE2", H)
+        for sx in (-1, 1): add(ellipsoid((sx * 0.012, -0.096, top + 0.016), (0.007, 0.005, 0.008)), "24232A", H)
+    elif name == "fish":
+        add(ellipsoid((0, 0.02, top + 0.035), (0.115, 0.2, 0.085), segs=(10, 6)), "D9773A", H)
+        add(ellipsoid((0, 0.01, top + 0.005), (0.1, 0.17, 0.05), segs=(10, 6)), "E8C9A0", H)
+        add(box((0, 0.25, top + 0.06), (0.018, 0.08, 0.15), rot=(-20, 0, 0)), "B85A2A", H)
+        add(box((0, 0.01, top + 0.12), (0.014, 0.12, 0.05), rot=(10, 0, 0)), "B85A2A", H)
+        for sx in (-1, 1):
+            add(ellipsoid((sx * 0.07, -0.13, top + 0.07), (0.03, 0.03, 0.03)), "F4F1EA", H)
+            add(ellipsoid((sx * 0.08, -0.152, top + 0.072), (0.011, 0.011, 0.011)), "1E1C24", H)
+        add(ellipsoid((0, -0.2, top + 0.025), (0.035, 0.015, 0.018)), "B23A2E", H)
+    elif name == "propeller":
+        add(loft([(top - 0.105, 0.14, 0.145, 0, 0.01), (top - 0.02, 0.133, 0.138, 0, 0.01), (top + 0.04, 0.1, 0.105, 0, 0.01), (top + 0.066, 0.04, 0.045, 0, 0.01)], segs=10), "B23A2E", H)
+        add(box((0, -0.17, top - 0.09), (0.17, 0.08, 0.014), rot=(-12, 0, 0)), "D9B44A", H)
+        add(loft([(top + 0.06, 0.012, 0.012, 0, 0.012), (top + 0.15, 0.012, 0.012, 0, 0.012)], segs=6), "1E1C24", H)
+        P = one("Propeller")
+        add(box((0, 0.012, top + 0.155), (0.26, 0.03, 0.008), rot=(0, 8, 0)), "3E8A86", P)
+        add(box((0, 0.012, top + 0.155), (0.03, 0.26, 0.008), rot=(8, 0, 0)), "D9B44A", P)
+    elif name == "crown":
+        add(loft([(top - 0.085, 0.145, 0.15, 0, 0.01), (top - 0.005, 0.152, 0.157, 0, 0.01)], segs=10, cap_top=False, cap_bottom=False), "D9B44A", H)
+        add(loft([(top - 0.005, 0.152, 0.157, 0, 0.01), (top - 0.012, 0.14, 0.145, 0, 0.01), (top - 0.078, 0.138, 0.143, 0, 0.01), (top - 0.085, 0.145, 0.15, 0, 0.01)], segs=10, cap_top=False, cap_bottom=False), "B8952F", H)
+        for i in range(5):
+            a = i * math.tau / 5
+            x, y = math.sin(a) * 0.15, -math.cos(a) * 0.155 + 0.01
+            add(box((x, y, top + 0.02), (0.045, 0.045, 0.045), rot=(0, 45, math.degrees(-a))), "D9B44A", H)
+            add(ellipsoid((x * 1.04, y * 1.04, top - 0.045), (0.018, 0.018, 0.018), segs=(6, 4)), "B23A2E" if i % 2 == 0 else "3E8A86", H)
+    scale_head(bm, everything=True)
+    me_ = bpy.data.meshes.new("Hat_" + name); bm.to_mesh(me_); bm.free()
+    for h in MATS:
+        m = bpy.data.materials.get(f"C_{h}")
+        if m is None:
+            m = bpy.data.materials.new(f"C_{h}"); m.use_nodes = True
+            m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = lin(h)
+            m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.8
+        me_.materials.append(m)
+    o = bpy.data.objects.new("Hat_" + name, me_); sc.collection.objects.link(o)
+    for g in GROUPS: o.vertex_groups.new(name=g)
+    o.parent = arm_obj
+    mo = o.modifiers.new("Skeleton", 'ARMATURE'); mo.object = arm_obj
+    o.hide_render = os.environ.get("HAT") != name
+    if os.environ.get("HAT") == name: hat_obj.hide_render = True
+    return o
+SHOP_HATS = [shop_hat(n) for n in ("bucket", "captain", "pirate", "fish", "propeller", "crown")]
+
 # ---------------- animation ----------------
 pb = arm_obj.pose.bones
 for b in pb: b.rotation_mode = 'XYZ'
@@ -671,7 +735,7 @@ for f in range(0, n + 1, 3):
     print("REEL frame %d: palm-to-handle %.3f m, wrist-to-handle %.3f m" % (f, (handle_point(TAU * f / n) - palm_).length, (handle_point(TAU * f / n) - hb_).length))
 
 # ---------------- export ----------------
-for o in bpy.data.objects: o.select_set(o in (arm_obj, body_obj, hat_obj))
+for o in bpy.data.objects: o.select_set(o in (arm_obj, body_obj, hat_obj) or o in SHOP_HATS)
 bpy.context.view_layer.objects.active = arm_obj
 arm_obj.animation_data.action = made["Idle"]
 bpy.ops.export_scene.fbx(filepath=OUT_FBX, use_selection=True, object_types={'ARMATURE', 'MESH'},

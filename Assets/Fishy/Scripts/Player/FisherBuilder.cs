@@ -221,9 +221,26 @@ namespace Fishy
             rig.Pupils = new Transform[0];
             rig.Grip = FisherModel.MakeGrip(model.transform);
 
-            // Hat: the model wears its own rain hat; other hats sit on top of the head bone.
+            // Hat: the model wears its own hat ("Hat") and carries every shop hat as "Hat_<name>",
+            // shaped to its head; show the one that's worn. Older models fall back to the shape-built hats.
             string hatId = Progression.EquippedId(GearSlot.Hat);
-            if (hatId != "hat.rain" && rig.Head != null)
+            bool modelHat = false;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.name.StartsWith("Hat_")) continue;
+                bool on = hatId == "hat." + r.name.Substring(4);
+                r.enabled = on;
+                modelHat |= on;
+            }
+            if (modelHat)
+            {
+                var rainHat = FisherModel.Find(model.transform, "Hat");
+                if (rainHat != null && rainHat.TryGetComponent<Renderer>(out var hr0)) hr0.enabled = false;
+                var prop = FisherModel.Find(model.transform, "Propeller");
+                if (prop != null && hatId == "hat.propeller")
+                    prop.gameObject.AddComponent<Spin>().Axis = prop.InverseTransformDirection(root.up).normalized;
+            }
+            else if (hatId != "hat.rain" && rig.Head != null)
             {
                 var rainHat = FisherModel.Find(model.transform, "Hat");
                 if (rainHat != null && rainHat.TryGetComponent<Renderer>(out var hr)) hr.enabled = false;
