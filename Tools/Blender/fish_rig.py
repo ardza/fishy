@@ -95,7 +95,8 @@ def build(name, at=(0, 0, 0), collection=None):
         # A flat fin from an outline in the YZ plane (x = 0), slightly puffy.
         top = [bm.verts.new((thick, p[0], p[1])) for p in points]
         bot = [bm.verts.new((-thick, p[0], p[1])) for p in points]
-        bm.faces.new(top); bm.faces.new(list(reversed(bot)))
+        f1 = bm.faces.new(top); f2 = bm.faces.new(list(reversed(bot)))
+        bmesh.ops.triangulate(bm, faces=[f1, f2], quad_method='BEAUTY', ngon_method='EAR_CLIP')
         n = len(points)
         for i in range(n):
             bm.faces.new((top[i], bot[i], bot[(i + 1) % n], top[(i + 1) % n]))
@@ -106,15 +107,26 @@ def build(name, at=(0, 0, 0), collection=None):
     fin([(0.3 * L, 0), (0.56 * L, 0.24 * L), (0.5 * L, 0.02 * L), (0.5 * L, -0.02 * L), (0.56 * L, -0.24 * L)], 0.012 * L, sp["fin"], tw)
     # Dorsal fin with spikes (spikier when angry)
     spikes = 4 if sp["angry"] else 3
-    pts = [(-0.18 * L, 0.2 * L * ch)]
+    # The fin's base follows the top of the body and sinks a little into it, so it is always attached.
+    def body_r(y):
+        return prof(max(0.0, min(1.0, (y + 0.5 * L) / (0.82 * L))))
+    top = lambda y: L * body_r(y) * (0.26 * ch - 0.02) * 0.82
+    bottom = lambda y: -L * body_r(y) * (0.26 * ch + 0.02) * 0.82
+    y_a, y_b = -0.16 * L, 0.2 * L
+    pts = []
     for k in range(spikes):
-        y0 = -0.18 * L + (k + 0.5) / spikes * 0.4 * L
-        pts.append((y0, (0.38 if sp["angry"] else 0.33) * L * ch))
-        pts.append((y0 + 0.2 / spikes * L, 0.29 * L * ch))
-    pts.append((0.24 * L, 0.17 * L * ch))
+        y0 = y_a + k / spikes * (y_b - y_a)
+        y1 = y_a + (k + 0.6) / spikes * (y_b - y_a)
+        pts.append((y0, top(y0) + (0.02 if k else 0.0) * L))
+        pts.append((y1, top(y1) + (0.13 if sp["angry"] else 0.1) * L * (1 - 0.25 * k / spikes)))
+    pts.append((y_b, top(y_b)))
+    # back along the base, inside the body
+    for k in range(6, -1, -1):
+        y = y_a + k / 6 * (y_b - y_a)
+        pts.append((y, top(y) - 0.04 * L))
     fin(pts, 0.01 * L, sp["fin"])
-    # Belly fin
-    fin([(0.05 * L, -0.2 * L), (0.2 * L, -0.3 * L), (0.22 * L, -0.15 * L)], 0.01 * L, sp["fin"])
+    # Belly fin, hanging from the underside
+    fin([(0.04 * L, bottom(0.04 * L) + 0.03 * L), (0.2 * L, bottom(0.2 * L) - 0.08 * L), (0.22 * L, bottom(0.22 * L) + 0.02 * L)], 0.01 * L, sp["fin"])
     # Side fins (rotated outward)
     for s in (1, -1):
         v = fin([(-0.12 * L, -0.06 * L), (0.02 * L, -0.12 * L), (0.0, -0.03 * L)], 0.008 * L, sp["fin"], lambda co: {"Body": 1})
