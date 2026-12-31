@@ -49,7 +49,27 @@ namespace Fishy
             Value = 40, SpawnWeight = 1.2f
         };
 
-        public static readonly FishSpec[] All = { PebblePerch, GrumpyGrouper, BruiserBass };
+        /// <summary>Small and quick: zig-zags hard on the line, flops back to the water on land.</summary>
+        public static readonly FishSpec SilverTrout = new FishSpec
+        {
+            Name = "Silver Trout", Length = 0.6f,
+            Body = Toon.Hex("8E9C86"), Belly = Toon.Hex("E8E2D0"), Fin = Toon.Hex("77836C"),
+            Speed = 3f, Depth = 0.8f, MaxStamina = 40f, Pull = 0.45f, PullChangeRate = 2.3f,
+            Health = 18f, Poise = 8f, Aggressive = false, Damage = 0f, LungeSpeed = 0f, TelegraphTime = 0f,
+            Value = 9, SpawnWeight = 3f
+        };
+
+        /// <summary>Long and mean: lunges fast with a very short tell, so it's hard to dodge.</summary>
+        public static readonly FishSpec SnappyPike = new FishSpec
+        {
+            Name = "Snappy Pike", Length = 1.25f,
+            Body = Toon.Hex("66743F"), Belly = Toon.Hex("D8D2A6"), Fin = Toon.Hex("525C35"),
+            Speed = 2.4f, Depth = 1.3f, MaxStamina = 70f, Pull = 0.6f, PullChangeRate = 1.6f,
+            Health = 65f, Poise = 24f, Aggressive = true, Damage = 20f, LungeSpeed = 12f, TelegraphTime = 0.45f,
+            Value = 25, SpawnWeight = 1.6f
+        };
+
+        public static readonly FishSpec[] All = { PebblePerch, SilverTrout, GrumpyGrouper, SnappyPike, BruiserBass };
 
         /// <summary>Better hooks attract bigger fish; bait decides who's around.</summary>
         static float Weight(FishSpec s) => s.SpawnWeight * (s == BruiserBass ? 1f + 0.35f * Progression.HookTier : 1f) * Progression.BaitAppeal(s);

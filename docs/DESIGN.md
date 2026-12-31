@@ -39,7 +39,7 @@ No heavy campaign. A light, silly story can tie the islands together (for exampl
 
 - Lake shore with pine woods built from code, three playable rigged fishers (keys 1-3) with 16 animations each, third-person camera.
 - The full catch: cast with physics, nibbles, bite timing with perfect hooks, tension reeling with left/right pulls, yank onto the sand.
-- Three fish types; small ones flop back toward the sea, big ones fight with telegraphed lunges and poise.
+- Five fish types (Pebble Perch, Silver Trout, Grumpy Grouper, Snappy Pike, Bruiser Bass); small ones flop back toward the water, big ones fight with telegraphed lunges and poise.
 - Melee: light and heavy attacks, block, dodge roll, snacks, death and respawn.
 - Cartoon HUD, Souls-style health bar for fish that fight back, pop-up messages.
 - Keyboard/mouse, PS5 DualSense (PlayStation prompts, rumble, light bar) and Xbox controllers.

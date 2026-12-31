@@ -14,6 +14,9 @@ FISH = {
     "PebblePerch":   dict(L=0.5,  body="C98A3E", belly="E6D3A8", fin="A8652F", stripe="8E6A35", angry=False, chunky=0.85),
     "GrumpyGrouper": dict(L=0.95, body="7C8A55", belly="CFC9A0", fin="5E6B40", stripe="5B6A3E", angry=True,  chunky=0.95),
     "BruiserBass":   dict(L=1.6,  body="56704F", belly="D6D2B4", fin="3F5539", stripe="445A3E", angry=True,  chunky=0.9),
+    # Lake fish: a slim zig-zagging trout with a pink side line, and a long low spotted pike.
+    "SilverTrout":   dict(L=0.6,  body="8E9C86", belly="E8E2D0", fin="77836C", stripe="C98A86", angry=False, chunky=0.85, deep=0.19, pattern="lateral"),
+    "SnappyPike":    dict(L=1.25, body="66743F", belly="D8D2A6", fin="525C35", stripe="ADAA72", angry=True,  chunky=0.85, deep=0.15, pattern="spots"),
 }
 INK, WHITE = "1E1C24", "F4F1EA"
 SMOOTH = {INK, WHITE}   # eyes are smooth, everything else low-poly facets
@@ -61,7 +64,7 @@ def build(name, at=(0, 0, 0), collection=None):
         s = i / rings
         y = -0.5 * L + s * 0.82 * L
         r = prof(s)
-        rw, rh = 0.15 * L * r * ch, 0.26 * L * r * ch
+        rw, rh = 0.15 * L * r * ch, sp.get("deep", 0.26) * L * r * ch
         row = []
         for j in range(segs):
             a = j / segs * math.tau
@@ -82,9 +85,18 @@ def build(name, at=(0, 0, 0), collection=None):
         for g, w in weights(v.co.y).items():
             if w > 1e-4: v[dl][G.index(g)] = w
     cb, cl, cs = mi(sp["body"]), mi(sp["belly"]), mi(sp["stripe"])
+    import random as _r; spot_rng = _r.Random(7)
     for f in body_faces:
         cz = sum(v.co.z for v in f.verts) / len(f.verts); cy = sum(v.co.y for v in f.verts) / len(f.verts)
-        stripe = abs(((cy / L) * 6.0) % 1.0 - 0.5) < 0.12 and cz > 0 and -0.2 * L < cy < 0.2 * L
+        pat = sp.get("pattern", "bands")
+        if pat == "lateral":     # a pink line along each side
+            # the faces a line just above the middle of each side passes through
+            zs = [v.co.z for v in f.verts]
+            stripe = min(zs) < 0.012 * L < max(zs) and -0.32 * L < cy < 0.3 * L
+        elif pat == "spots":     # pale spots scattered over the back and sides
+            stripe = cz > -0.02 * L and spot_rng.random() < 0.15 and -0.35 * L < cy < 0.28 * L
+        else:
+            stripe = abs(((cy / L) * 6.0) % 1.0 - 0.5) < 0.12 and cz > 0 and -0.2 * L < cy < 0.2 * L
         f.material_index = cl if cz < -0.05 * L else (cs if stripe else cb); f.smooth = False
 
     def ellip(center, radii, rot=(0, 0, 0), segsu=20, segsv=10):
@@ -110,8 +122,9 @@ def build(name, at=(0, 0, 0), collection=None):
     # The fin's base follows the top of the body and sinks a little into it, so it is always attached.
     def body_r(y):
         return prof(max(0.0, min(1.0, (y + 0.5 * L) / (0.82 * L))))
-    top = lambda y: L * body_r(y) * (0.26 * ch - 0.02) * 0.82
-    bottom = lambda y: -L * body_r(y) * (0.26 * ch + 0.02) * 0.82
+    dp = sp.get("deep", 0.26)
+    top = lambda y: L * body_r(y) * (dp * ch - 0.02) * 0.82
+    bottom = lambda y: -L * body_r(y) * (dp * ch + 0.02) * 0.82
     y_a, y_b = -0.16 * L, 0.2 * L
     pts = []
     for k in range(spikes):
@@ -182,7 +195,9 @@ else:
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    fish = [build("PebblePerch", (-1.7, 0.2, 0.32)), build("GrumpyGrouper", (-0.45, 0, 0.5)), build("BruiserBass", (1.35, 0.3, 0.75))]
+    LINE = [("PebblePerch", (-3.0, 0.2, 0.32), 70), ("SilverTrout", (-2.0, 0.1, 0.35), 75), ("GrumpyGrouper", (-0.85, 0, 0.5), -105),
+            ("SnappyPike", (0.6, 0.2, 0.45), 72), ("BruiserBass", (2.4, 0.3, 0.75), 75)]
+    fish = [build(n, at) for n, at, _ in LINE]
     for ao, _ in fish:
         for b in ao.pose.bones: b.rotation_mode = 'XYZ'
     g = bpy.data.objects.new("Ground", bpy.data.meshes.new("G")); sc.collection.objects.link(g)
@@ -209,11 +224,15 @@ else:
         for i, (ao, _) in enumerate(fish):
             # Swim wiggle: body sways a little, spine and tail more (the same wag the game uses)
             wag = math.sin(t * 9 + i)
-            ao.rotation_euler = (0, 0, math.radians(wag * 6 + [70, -105, 75][i]))
-            ao.location.z = [0.32, 0.5, 0.75][i] + abs(math.sin(t * 3 + i)) * 0.04
+            ao.rotation_euler = (0, 0, math.radians(wag * 6 + LINE[i][2]))
+            ao.location.z = LINE[i][1][2] + abs(math.sin(t * 3 + i)) * 0.04
             ao.pose.bones["Spine"].rotation_euler = (0, 0, math.radians(wag * 14))
             ao.pose.bones["Tail"].rotation_euler = (0, 0, math.radians(math.sin(t * 9 + i - 0.9) * 28))
-        cam.location = (math.sin(t * 0.25) * 0.6 - 0.1, -6.4, 1.6)
-        cam.rotation_euler = (Vector((-0.1, 0, 0.5)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        cam.location = (math.sin(t * 0.25) * 0.6 - 0.2, -8.6, 1.9)
+        aim = Vector((-0.2, 0, 0.5))
+        if _o.environ.get("FOCUS"):      # "x,dist": a close look at one spot of the line-up
+            fx, fd = (float(v) for v in _o.environ["FOCUS"].split(","))
+            aim = Vector((fx, 0.15, 0.45)); cam.location = (fx + 0.3, -fd, 0.75)
+        cam.rotation_euler = (aim - cam.location).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = f"{OUT}/f_{fr:04d}.png"
         bpy.ops.render.render(write_still=True)

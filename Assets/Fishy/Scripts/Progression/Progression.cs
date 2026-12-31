@@ -107,9 +107,9 @@ namespace Fishy
 
             // Bait: what comes to your bobber, and how fast (see Progression.Bait).
             Item("bait.bread", GearSlot.Bait, "Bread Crumbs", "Everything nibbles. Eventually.", 0, 0f),
-            Item("bait.worms", GearSlot.Bait, "Wiggly Worms", "Fish notice from further and bite sooner.", 30, 0f),
+            Item("bait.worms", GearSlot.Bait, "Wiggly Worms", "Fish notice from further and bite sooner. Trout love them.", 30, 0f),
             Item("bait.cheese", GearSlot.Bait, "Stinky Cheese", "Grumpy Groupers can't resist it.", 70, 0f),
-            Item("bait.spinner", GearSlot.Bait, "Shiny Spinner", "Little fish ignore it. Bruiser Bass love it.", 140, 0f),
+            Item("bait.spinner", GearSlot.Bait, "Shiny Spinner", "Little fish ignore it. Pike and Bruiser Bass love it.", 140, 0f),
             Item("bait.chum", GearSlot.Bait, "Mystery Chum", "Big fish frenzy: fast bites, angrier fish, +50% coins.", 300, 0f),
 
             // Boats (open water comes later)
@@ -372,16 +372,16 @@ namespace Fishy
         {
             public float Notice = 9f;              // metres a fish will come from
             public int NibblesMin = 1, NibblesMax = 3;
-            public float Perch = 1f, Grouper = 1f, Bass = 1f;   // how much each fish wants it
+            public float Perch = 1f, Trout = 1f, Grouper = 1f, Pike = 1f, Bass = 1f;   // how much each fish wants it
             public float FishStamina = 1f;         // fish start this fresh on the line
             public float Coins = 1f;
         }
 
         static readonly BaitInfo Bread = new BaitInfo();
-        static readonly BaitInfo Worms = new BaitInfo { Notice = 12f, NibblesMin = 0, NibblesMax = 2 };
-        static readonly BaitInfo Cheese = new BaitInfo { Notice = 10f, Perch = 0.5f, Grouper = 3f, Bass = 0.8f };
-        static readonly BaitInfo Spinner = new BaitInfo { Notice = 13f, Perch = 0.15f, Grouper = 1f, Bass = 2.5f };
-        static readonly BaitInfo Chum = new BaitInfo { Notice = 15f, NibblesMin = 0, NibblesMax = 1, Perch = 0.4f, Grouper = 1.5f, Bass = 3f, FishStamina = 1.3f, Coins = 1.5f };
+        static readonly BaitInfo Worms = new BaitInfo { Notice = 12f, NibblesMin = 0, NibblesMax = 2, Trout = 2.5f };
+        static readonly BaitInfo Cheese = new BaitInfo { Notice = 10f, Perch = 0.5f, Trout = 0.5f, Grouper = 3f, Pike = 0.5f, Bass = 0.8f };
+        static readonly BaitInfo Spinner = new BaitInfo { Notice = 13f, Perch = 0.15f, Trout = 0.7f, Grouper = 1f, Pike = 2.5f, Bass = 2.5f };
+        static readonly BaitInfo Chum = new BaitInfo { Notice = 15f, NibblesMin = 0, NibblesMax = 1, Perch = 0.4f, Trout = 0.5f, Grouper = 1.5f, Pike = 2f, Bass = 3f, FishStamina = 1.3f, Coins = 1.5f };
 
         public static BaitInfo Bait
         {
@@ -402,7 +402,11 @@ namespace Fishy
         public static float BaitAppeal(FishSpec s)
         {
             var b = Bait;
-            return s == FishSpec.BruiserBass ? b.Bass : s == FishSpec.GrumpyGrouper ? b.Grouper : b.Perch;
+            if (s == FishSpec.BruiserBass) return b.Bass;
+            if (s == FishSpec.SnappyPike) return b.Pike;
+            if (s == FishSpec.GrumpyGrouper) return b.Grouper;
+            if (s == FishSpec.SilverTrout) return b.Trout;
+            return b.Perch;
         }
 
         /// <summary>Coat colour: the outfit's, or the fisher's own for the classic coat.</summary>
