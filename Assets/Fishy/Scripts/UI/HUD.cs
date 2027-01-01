@@ -218,17 +218,28 @@ namespace Fishy
                     Fill(new Rect(r.x + r.width * rod.GreenMin, r.y, r.width * (rod.GreenMax - rod.GreenMin), r.height), Toon.Lime);
                     Fill(new Rect(r.x + r.width * 0.9f, r.y, r.width * 0.1f, r.height), Toon.Red);
                     float mx = r.x + r.width * Mathf.Clamp01(rod.Tension);
-                    Fill(new Rect(mx - 4 * s, r.y - 10 * s, 8 * s, r.height + 20 * s), Ink);
-                    GUI.Label(new Rect(r.x, r.y - 34 * s, r.width, 30 * s), "LINE TENSION", chip);
+                    Fill(new Rect(mx - 5 * s, r.y - 12 * s, 10 * s, r.height + 24 * s), Ink);
+                    Fill(new Rect(mx - 2 * s, r.y - 9 * s, 4 * s, r.height + 18 * s), rod.InGreen ? Toon.Lime : Color.white);
+                    GUI.Label(new Rect(r.x, r.y - 34 * s, r.width, 30 * s), rod.InGreen ? "LINE TENSION  -  wearing it down!" : "LINE TENSION", chip);
 
                     bool kb = GameInput.Current == GameInput.Device.KeyboardMouse;
-                    string pull = rod.PullDir < 0 ? $"<<< PULLING LEFT  -  steer RIGHT ({(kb ? "D" : "stick right")})" :
-                                  rod.PullDir > 0 ? $"PULLING RIGHT >>>  -  steer LEFT ({(kb ? "A" : "stick left")})" : "Resting... reel it in!";
-                    Chip(new Rect(cx - 260 * s, r.y + 46 * s, 520 * s, 36 * s), pull, rod.Countering ? Toon.Lime : Color.white);
+                    string reelBtn = kb ? "click" : GameInput.Label("reel");
+                    string pull; Color pc = Color.white;
+                    if (rod.SurgeWarning > 0f) { pull = $"!!  IT'S GOING TO SURGE  -  LET GO OF {reelBtn.ToUpper()}  !!"; pc = Time.unscaledTime % 0.25f < 0.125f ? Toon.Red : Toon.Orange; }
+                    else switch (rod.Move)
+                    {
+                        case FishingRod.FishMove.Surge: pull = "SURGING!  Ease off or it snaps"; pc = Toon.Orange; break;
+                        case FishingRod.FishMove.Thrash: pull = "Thrashing!  Tap to keep the needle in the green"; pc = Toon.Yellow; break;
+                        case FishingRod.FishMove.Run:
+                            pull = rod.PullDir < 0 ? $"<<< RUNNING LEFT  -  steer RIGHT ({(kb ? "D" : "stick right")})" : $"RUNNING RIGHT >>>  -  steer LEFT ({(kb ? "A" : "stick left")})";
+                            pc = rod.Countering ? Toon.Lime : Color.white; break;
+                        default: pull = "It's tiring... reel it in!"; break;
+                    }
+                    Chip(new Rect(cx - 280 * s, r.y + 46 * s, 560 * s, 36 * s), pull, pc);
 
                     GUI.Label(new Rect(r.x, r.y + 90 * s, 120 * s, 30 * s), "FISH", small);
                     Bar(new Rect(r.x + 60 * s, r.y + 94 * s, r.width - 60 * s, 18 * s), rod.FishStamina01, Toon.Orange);
-                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width + 200 * s, 30 * s), $"{(kb ? "Hold click" : "Hold " + GameInput.Label("reel"))} to reel  ·  stay in the green", small);
+                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width + 200 * s, 30 * s), $"{(kb ? "Hold click" : "Hold " + GameInput.Label("reel"))} to reel  ·  keep the needle in the moving green", small);
                     break;
                 }
                 case FishingRod.State.ReadyToYank:

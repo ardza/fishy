@@ -23,7 +23,15 @@ namespace Fishy
         public float PerfectWindow = 0.25f;
 
         [Header("Reeling")]
-        public float GreenMin = 0.3f, GreenMax = 0.75f;
+        /// <summary>The green "sweet spot" on the tension bar. It's narrow and it moves with what the fish is doing.</summary>
+        public float GreenMin => Mathf.Clamp01(zoneCenter - zoneHalf);
+        public float GreenMax => Mathf.Clamp01(zoneCenter + zoneHalf);
+        public enum FishMove { Tired, Run, Surge, Thrash }
+        /// <summary>What the fish on the line is doing right now (the HUD tells the player).</summary>
+        public FishMove Move { get; private set; }
+        /// <summary>Seconds of warning left before a surge hits (0 when none is coming).</summary>
+        public float SurgeWarning { get; private set; }
+        float zoneCenter = 0.5f, zoneTarget = 0.5f, zoneHalf = 0.12f, moveT, thrashKick;
         public float ReelSpeed = 3.2f;
         public float ReelStaminaPerSecond = 9f;
         public float MinLine = 3f, MaxLine = 32f;
@@ -38,6 +46,8 @@ namespace Fishy
         public float YankTimer { get; private set; }
         public int PullDir { get; private set; }    // -1 left, +1 right, 0 resting (from the player's view)
         public bool Countering { get; private set; }
+        /// <summary>True while the needle is in the green (the fish is being worn down).</summary>
+        public bool InGreen { get; private set; }
         public Fish Hooked { get; private set; }
         public Fish ClaimedBy { get; private set; }
         public PlayerController Player { get; private set; }
@@ -403,6 +413,8 @@ namespace Fishy
             else GameState.Say("Hooked!", Color.white);
 
             Tension = 0.5f;
+            zoneCenter = zoneTarget = 0.5f;
+            SurgeWarning = 0f;
             SlackTimer = 0f;
             lateral = 0f;
             Vector3 flat = Hooked.transform.position - transform.position;
@@ -412,11 +424,44 @@ namespace Fishy
             Current = State.Reeling;
         }
 
+        /// <summary>How hard this fish is to land, 0 (a perch) to 1 (a boss).</summary>
+        float Difficulty => Hooked == null ? 0f : Mathf.InverseLerp(0.3f, 0.85f, Hooked.Spec.Pull);
+
+        /// <summary>
+        /// The fish picks its next move. Fresh fish run and surge a lot; tired ones mostly wallow.
+        /// Run: it swims hard to one side - steer against it. Surge: a sudden hard dive, warned a moment
+        /// before - let go of reel or the line snaps. Thrash: it shakes its head - the tension jumps about.
+        /// </summary>
         void NewPull()
         {
-            float r = Random.value;
-            PullDir = r < 0.2f ? 0 : (r < 0.6f ? -1 : 1);
-            pullTimer = Random.Range(0.8f, 2.2f) / Mathf.Max(0.2f, Hooked.Spec.PullChangeRate);
+            float fresh = FishStamina01, d = Difficulty, r = Random.value;
+            float pSurge = 0.18f + 0.22f * d * fresh, pThrash = 0.18f + 0.1f * d, pRun = 0.4f * (0.5f + 0.5f * fresh);
+            if (r < pSurge)
+            {
+                Move = FishMove.Surge; PullDir = 0;
+                SurgeWarning = Mathf.Lerp(0.55f, 0.35f, d);
+                moveT = SurgeWarning + Random.Range(0.6f, 1.1f);
+                zoneTarget = Random.Range(0.18f, 0.32f);        // ease right off
+            }
+            else if (r < pSurge + pThrash)
+            {
+                Move = FishMove.Thrash; PullDir = 0;
+                moveT = Random.Range(1.0f, 1.8f);
+                zoneTarget = Random.Range(0.4f, 0.6f);
+            }
+            else if (r < pSurge + pThrash + pRun)
+            {
+                Move = FishMove.Run; PullDir = Random.value < 0.5f ? -1 : 1;
+                moveT = Random.Range(1.2f, 2.4f) / Mathf.Max(0.4f, Hooked.Spec.PullChangeRate);
+                zoneTarget = Random.Range(0.5f, 0.75f);          // it takes a firm hand
+            }
+            else
+            {
+                Move = FishMove.Tired; PullDir = 0;
+                moveT = Random.Range(0.9f, 1.6f);
+                zoneTarget = Random.Range(0.4f, 0.7f);
+            }
+            pullTimer = moveT;
         }
 
         void ReelUpdate(float dt)
@@ -425,35 +470,80 @@ namespace Fishy
 
             pullTimer -= dt;
             if (pullTimer <= 0f) NewPull();
+            if (SurgeWarning > 0f)
+            {
+                float before = SurgeWarning;
+                SurgeWarning = Mathf.Max(0f, SurgeWarning - dt);
+                if (before > 0f && SurgeWarning <= 0f)
+                {
+                    // The surge hits: a splash and a hard jolt.
+                    Splash.Spawn(Hooked.transform.position, 1.2f, Color.white);
+                    Sfx.At(Sfx.S.Splash, Hooked.transform.position, 0.8f);
+                    GameInput.Rumble(0.8f, 0.6f, 0.25f);
+                    Tension += 0.08f;
+                }
+            }
 
+            float d = Difficulty;
             float steer = GameInput.Move.x;
             bool reeling = GameInput.PrimaryHeld && stats.Stamina > 0f;
             Countering = PullDir != 0 && Mathf.Abs(steer) > 0.3f && Mathf.Sign(steer) == -PullDir;
             bool wrongWay = PullDir != 0 && Mathf.Abs(steer) > 0.3f && Mathf.Sign(steer) == PullDir;
+            float line = Progression.LineStrength;
 
-            float strength = Hooked.Spec.Pull * (PullDir != 0 ? 1f : 0.3f) * (0.4f + 0.6f * FishStamina01);
-            float dT = strength * 0.6f / Progression.LineStrength;
+            // The sweet spot: narrower for strong fish, wider with a better line; it slides toward where
+            // the fish's current move wants it, and judders while it thrashes.
+            zoneHalf = Mathf.Lerp(0.13f, 0.075f, d) * Mathf.Sqrt(line) * (0.85f + 0.3f * (1f - FishStamina01));
+            zoneCenter = Mathf.MoveTowards(zoneCenter, zoneTarget, dt * (0.25f + 0.3f * d));
+            if (Move == FishMove.Thrash) zoneCenter += (Mathf.PerlinNoise(Time.time * 3f, 7.3f) - 0.5f) * 0.9f * dt;
+            zoneCenter = Mathf.Clamp(zoneCenter, zoneHalf + 0.05f, 0.9f - zoneHalf);
+
+            // What the fish does to the line (tension per second).
+            float fishPull;
+            float power = Hooked.Spec.Pull * (0.45f + 0.55f * FishStamina01);
+            switch (Move)
+            {
+                case FishMove.Run: fishPull = power * (Countering ? 0.25f : wrongWay ? 1.9f : 1.15f); break;
+                case FishMove.Surge: fishPull = SurgeWarning > 0f ? power * 0.2f : power * 2.6f; break;
+                case FishMove.Thrash:
+                    thrashKick -= dt;
+                    if (thrashKick <= 0f)
+                    {
+                        thrashKick = Random.Range(0.18f, 0.4f);
+                        Tension += Random.Range(-0.07f, 0.13f) * (0.6f + d);   // a head shake yanks the needle
+                        GameInput.Rumble(0.4f, 0.3f, 0.08f);
+                    }
+                    fishPull = power * 0.6f;
+                    break;
+                default: fishPull = power * 0.35f; break;
+            }
+
+            float dT = fishPull / line;
             if (reeling)
             {
-                dT += 0.42f / Progression.LineStrength;
+                dT += 0.6f / line;
                 stats.Drain(ReelStaminaPerSecond * Progression.ReelStaminaMultiplier);
-                lineLength -= ReelSpeed * Progression.ReelSpeedMultiplier * dt * (Countering ? 1.25f : 1f);
+                float gain = Tension > GreenMax ? 0.4f : 1f;   // over-tight line barely comes in
+                lineLength -= ReelSpeed * Progression.ReelSpeedMultiplier * dt * (Countering ? 1.25f : 1f) * gain;
             }
             else
             {
-                dT -= 0.55f;
-                lineLength += strength * 2.2f * dt; // it swims away while you rest
+                dT -= 0.75f;
+                lineLength += power * 2.2f * dt; // it swims away while you rest
             }
-            if (Countering) dT -= 0.6f;
-            if (wrongWay) dT += 0.4f / Progression.LineStrength;
             Tension = Mathf.Clamp(Tension + dT * dt, 0f, 1.05f);
             // The controller hums harder as the line tightens.
             GameInput.Rumble(Tension * 0.3f, Tension * Tension * 0.35f, 0.1f);
 
-            // Wear the fish down. Fastest in the green and while steering against it.
+            // Only time in the green wears the fish down; outside it, it gets its breath back.
             bool green = Tension >= GreenMin && Tension <= GreenMax;
-            float drain = 3f + (green ? 9f : 0f) + (Countering ? 7f : 0f) + (reeling && green ? 4f : 0f);
-            Hooked.Stamina -= drain * dt;
+            if (green)
+            {
+                float drain = 7f + (reeling ? 4f : 0f) + (Countering ? 6f : 0f);
+                Hooked.Stamina -= drain * dt;
+            }
+            else Hooked.Stamina = Mathf.Min(Hooked.Spec.MaxStamina, Hooked.Stamina + (2f + 3f * d) * dt);
+            InGreen = green;
 
             if (Tension >= 1f)
             {
