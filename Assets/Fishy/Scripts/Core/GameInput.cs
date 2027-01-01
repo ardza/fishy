@@ -176,7 +176,7 @@ namespace Fishy
         {
             return g.leftStick.ReadValue().sqrMagnitude > 0.1f || g.rightStick.ReadValue().sqrMagnitude > 0.1f ||
                    g.buttonSouth.isPressed || g.buttonEast.isPressed || g.buttonWest.isPressed || g.buttonNorth.isPressed ||
-                   g.leftShoulder.isPressed || g.rightShoulder.isPressed || g.leftTrigger.isPressed || g.rightTrigger.isPressed;
+                   g.leftShoulder.isPressed || g.rightShoulder.isPressed || Trig(PadButton.LeftTrigger).Held || Trig(PadButton.RightTrigger).Held;
         }
 #endif
 
@@ -369,9 +369,59 @@ namespace Fishy
             }
             return null;
         }
-        static bool PadDown(PadButton b) { var c = Pad(b); return c != null && c.wasPressedThisFrame; }
-        static bool PadHeld(PadButton b) { var c = Pad(b); return c != null && c.isPressed; }
-        static bool PadUp(PadButton b) { var c = Pad(b); return c != null && c.wasReleasedThisFrame; }
+        static bool PadDown(PadButton b)
+        {
+            if (b == PadButton.LeftTrigger || b == PadButton.RightTrigger) return Trig(b).Down;
+            var c = Pad(b); return c != null && c.wasPressedThisFrame;
+        }
+        static bool PadHeld(PadButton b)
+        {
+            if (b == PadButton.LeftTrigger || b == PadButton.RightTrigger) return Trig(b).Held;
+            var c = Pad(b); return c != null && c.isPressed;
+        }
+        static bool PadUp(PadButton b)
+        {
+            if (b == PadButton.LeftTrigger || b == PadButton.RightTrigger) return Trig(b).Up;
+            var c = Pad(b); return c != null && c.wasReleasedThisFrame;
+        }
+
+        /// <summary>
+        /// Triggers are read from their raw value, with our own press and release points measured from where the
+        /// trigger rests. Some controllers and drivers (a DualSense through some Windows setups) rest a trigger at
+        /// half-way, which made Unity think R2 was held forever: the cast charged and never let go.
+        /// </summary>
+        class TriggerState
+        {
+            public float Rest = -1f, LastValue = -1f, SteadySince;
+            public bool Held, Down, Up;
+            public int Frame = -1;
+        }
+        static readonly TriggerState leftTrig = new TriggerState(), rightTrig = new TriggerState();
+
+        static TriggerState Trig(PadButton b)
+        {
+            var st = b == PadButton.LeftTrigger ? leftTrig : rightTrig;
+            if (st.Frame == Time.frameCount) return st;
+            st.Frame = Time.frameCount;
+            st.Down = st.Up = false;
+            var g = Gamepad.current;
+            if (g == null) { if (st.Held) { st.Held = false; st.Up = true; } return st; }
+            float v = (b == PadButton.LeftTrigger ? g.leftTrigger : g.rightTrigger).ReadUnprocessedValue();
+            v = Mathf.Clamp01(v);
+            // Where it rests: the lowest value seen, or a value it has sat at, untouched, for two seconds
+            // (a trigger that rests half-way). A fully pressed trigger (near 1) is never taken as resting.
+            if (st.Rest < 0f) st.Rest = v;
+            if (Mathf.Abs(v - st.LastValue) > 0.01f) { st.LastValue = v; st.SteadySince = Time.unscaledTime; }
+            else if (Time.unscaledTime - st.SteadySince > 2f && v < 0.7f) st.Rest = v;
+            st.Rest = Mathf.Min(st.Rest, v);
+            float span = Mathf.Max(0.2f, 1f - st.Rest);
+            float amount = (v - st.Rest) / span;
+            bool held = st.Held ? amount > 0.25f : amount > 0.45f;   // press at 45%, let go below 25%
+            if (held && !st.Held) st.Down = true;
+            if (!held && st.Held) st.Up = true;
+            st.Held = held;
+            return st;
+        }
 #else
         static bool PadDown(PadButton b) => false;
         static bool PadHeld(PadButton b) => false;

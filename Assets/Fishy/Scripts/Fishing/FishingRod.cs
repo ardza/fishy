@@ -109,6 +109,8 @@ namespace Fishy
 
                 case State.Charging:
                     Charge = Mathf.Clamp01(Charge + dt / ChargeTime);
+                    // Changed your mind? The dodge button (Circle / B / Space) puts the cast down.
+                    if (GameInput.DodgeOrYankDown) { Charge = 0f; Current = State.Idle; GameState.Say("Cast cancelled.", Color.white); break; }
                     if (!GameInput.PrimaryHeld) Cast();
                     break;
 

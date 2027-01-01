@@ -58,13 +58,14 @@ namespace Fishy
         {
             scale = Mathf.Max(0.6f, Screen.height / 1080f);
             if (white == null) white = Texture2D.whiteTexture;
-            label = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(22 * scale), fontStyle = FontStyle.Bold };
+            // Bigger, bolder text everywhere: easy to read from the couch.
+            label = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(25 * scale), fontStyle = FontStyle.Bold, wordWrap = false };
             label.normal.textColor = Ink;
-            small = new GUIStyle(label) { fontSize = Mathf.RoundToInt(17 * scale), fontStyle = FontStyle.Normal };
+            small = new GUIStyle(label) { fontSize = Mathf.RoundToInt(22 * scale), fontStyle = FontStyle.Bold };
             big = new GUIStyle(label) { fontSize = Mathf.RoundToInt(54 * scale), alignment = TextAnchor.MiddleCenter };
             title = new GUIStyle(label) { fontSize = Mathf.RoundToInt(24 * scale), fontStyle = FontStyle.Normal, alignment = TextAnchor.LowerLeft };
             title.normal.textColor = new Color(0.96f, 0.93f, 0.84f);
-            chip = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(18 * scale) };
+            chip = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(23 * scale), clipping = TextClipping.Overflow };
         }
 
         void OnGUI()
@@ -84,17 +85,17 @@ namespace Fishy
             float bx = x + 82 * s;
             Bar(new Rect(bx, y + 4 * s, 300 * s * Mathf.Min(2.2f, stats.MaxHealth / 100f), 24 * s), stats.Health / stats.MaxHealth, Toon.Red);
             Bar(new Rect(bx, y + 36 * s, 300 * s * Mathf.Min(2.2f, stats.MaxStamina / 100f), 18 * s), stats.Stamina / stats.MaxStamina, Toon.Lime);
-            GUI.Label(new Rect(bx, y + 56 * s, 400 * s, 30 * s),
-                $"The {Player.Kind}  ·  Lv {Progression.PlayerLevel}  ·  Snacks ×{stats.Snacks}", small);
+            // On a white box, not straight over the world, so it's always readable.
+            Chip(new Rect(bx, y + 60 * s, 300 * s, 32 * s), $"The {Player.Kind}  ·  Lv {Progression.PlayerLevel}  ·  Snacks ×{stats.Snacks}", Color.white);
 
-            string swap = $"   [{GameInput.Label("swap")}] swap";
+            string swap = $"   ·   {GameInput.Label("swap")}: swap";
             string mode = Player.Mode == PlayerMode.Rod ? "ROD · " + Progression.Equipped(GearSlot.Bait).Name.ToUpper() + swap : (Player.Combat != null ? Player.Combat.Weapon.Name.ToUpper() : "WEAPON") + swap;
-            Chip(new Rect(x, y + 92 * s, 360 * s, 34 * s), mode, Player.Mode == PlayerMode.Rod ? Color.white : coat);
+            Chip(new Rect(x, y + 108 * s, 360 * s, 38 * s), mode, Player.Mode == PlayerMode.Rod ? Color.white : coat);
 
             // ---- Top right: catch score
             string score = $"Coins {GameState.Coins}   Fish {GameState.FishCaught}";
             Chip(new Rect(Screen.width - 330 * s, y, 302 * s, 40 * s), score, Toon.Yellow);
-            GUI.Label(new Rect(Screen.width - 330 * s, y + 46 * s, 302 * s, 28 * s), $"Best: {GameState.BiggestCatchName}", small);
+            Chip(new Rect(Screen.width - 330 * s, y + 52 * s, 302 * s, 32 * s), $"Best: {GameState.BiggestCatchName}", Color.white);
 
             // ---- Centre: rod prompts
             if (rod != null && Player.Mode == PlayerMode.Rod && !stats.IsDead) RodPrompts(rod, s);
@@ -225,9 +226,9 @@ namespace Fishy
                                   rod.PullDir > 0 ? $"PULLING RIGHT >>>  -  steer LEFT ({(kb ? "A" : "stick left")})" : "Resting... reel it in!";
                     Chip(new Rect(cx - 260 * s, r.y + 46 * s, 520 * s, 36 * s), pull, rod.Countering ? Toon.Lime : Color.white);
 
-                    GUI.Label(new Rect(r.x, r.y + 92 * s, 80 * s, 24 * s), "FISH", small);
+                    GUI.Label(new Rect(r.x, r.y + 90 * s, 120 * s, 30 * s), "FISH", small);
                     Bar(new Rect(r.x + 60 * s, r.y + 94 * s, r.width - 60 * s, 18 * s), rod.FishStamina01, Toon.Orange);
-                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width, 24 * s), $"{(kb ? "Hold click" : "Hold " + GameInput.Label("reel"))} to reel  ·  stay in the green", small);
+                    GUI.Label(new Rect(r.x, r.y + 120 * s, r.width + 200 * s, 30 * s), $"{(kb ? "Hold click" : "Hold " + GameInput.Label("reel"))} to reel  ·  stay in the green", small);
                     break;
                 }
                 case FishingRod.State.ReadyToYank:
@@ -259,10 +260,13 @@ namespace Fishy
                 $"  {L("snack")}: eat a snack (heal)\n\n" +
                 $"{L("swap")}: swap rod / weapon" + (pad ? "\n" : "  ·  1-3: pick fisher\n") +
                 $"{L("help")}: hide this" + (pad ? "" : "  ·  Esc: free the mouse");
-            float w = 470 * s, h = 440 * s;
+            // Sized to fit the text, so nothing is cut off.
+            float w = 640 * s;
+            var wrap = new GUIStyle(small) { wordWrap = true };
+            float h = wrap.CalcHeight(new GUIContent(text), w - 40 * s) + 32 * s;
             var r = new Rect(28 * s, Screen.height - h - 28 * s, w, h);
             Box(r, Color.white, 4 * s);
-            GUI.Label(new Rect(r.x + 18 * s, r.y + 14 * s, w - 36 * s, h - 28 * s), text, small);
+            GUI.Label(new Rect(r.x + 20 * s, r.y + 16 * s, w - 40 * s, h - 32 * s), text, wrap);
         }
 
         void Crosshair(float s)
@@ -298,8 +302,19 @@ namespace Fishy
             Fill(new Rect(inner.x, inner.y, inner.width * Mathf.Clamp01(t), inner.height), c);
         }
 
+        /// <summary>
+        /// A label in a box. The box grows to fit its words, so nothing is ever cut off: boxes against the left edge
+        /// grow to the right, against the right edge to the left, and anything else grows from its centre.
+        /// </summary>
         void Chip(Rect r, string text, Color c)
         {
+            var size = chip.CalcSize(new GUIContent(text));
+            float w = Mathf.Max(r.width, size.x + 36 * scale), h = Mathf.Max(r.height, size.y + 14 * scale);
+            float x = r.x;
+            if (r.x < Screen.width * 0.25f) x = r.x;
+            else if (r.xMax > Screen.width * 0.75f) x = r.xMax - w;
+            else x = r.center.x - w / 2f;
+            r = new Rect(x, r.y - (h - r.height) / 2f, w, h);
             Box(r, c, 3 * scale);
             GUI.Label(r, text, chip);
         }

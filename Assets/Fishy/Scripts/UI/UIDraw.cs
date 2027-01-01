@@ -24,12 +24,16 @@ namespace Fishy
 
         public static GUIStyle Style(int size, bool bold = true, TextAnchor anchor = TextAnchor.MiddleLeft)
         {
+            // Small text is bumped up and always bold, so menus and the shop read easily from the couch.
+            // Text is never clipped: if it's longer than its spot it runs over rather than being cut off.
+            if (size < 26) size = Mathf.Max(20, Mathf.RoundToInt(size * 1.2f));
             var s = new GUIStyle(GUI.skin.label)
             {
                 fontSize = Mathf.RoundToInt(size * Scale),
-                fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
+                fontStyle = size < 26 ? FontStyle.Bold : (bold ? FontStyle.Bold : FontStyle.Normal),
                 alignment = anchor,
-                wordWrap = false
+                wordWrap = false,
+                clipping = TextClipping.Overflow
             };
             s.normal.textColor = Toon.Ink;
             return s;
