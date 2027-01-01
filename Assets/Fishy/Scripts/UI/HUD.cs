@@ -255,8 +255,9 @@ namespace Fishy
                 $"  {(pad ? "Hold " + L("reel") : "Hold click")}: reel  ·  {L("steer")}: steer against the pull\n" +
                 $"  {L("yank")}: yank a tired fish onto the sand\n\n" +
                 "FIGHT MODE\n" +
-                $"  {L("light")}: light  ·  {L("heavy")}: heavy\n" +
-                $"  {L("block")}: block  ·  {L("dodge")}: dodge roll\n" +
+                $"  {L("light")}: quick attack  ·  {L("heavy")}: heavy attack (slow, hits hard)\n" +
+                $"  {L("block")}" + (pad ? (GameInput.Current == GameInput.Device.PlayStation ? " or L2" : " or LT") : "") + $": block  ·  {L("dodge")}: dodge roll\n" +
+                $"  {L("jump")}: jump\n" +
                 $"  {L("snack")}: eat a snack (heal)\n\n" +
                 $"{L("swap")}: swap rod / weapon" + (pad ? "\n" : "  ·  1-3: pick fisher\n") +
                 $"{L("help")}: hide this" + (pad ? "" : "  ·  Esc: free the mouse");

@@ -9,9 +9,9 @@ namespace Fishy
     public class ThirdPersonCamera : MonoBehaviour
     {
         public Transform Target;
-        public float Distance = 6.5f;
-        public float AimDistance = 4f;
-        public float Height = 1.6f;
+        public float Distance = 3.6f;   // close over-the-shoulder, Souls-style
+        public float AimDistance = 2.8f;
+        public float Height = 1.45f;
         public float MinPitch = -15f, MaxPitch = 65f;
         public float Smooth = 12f;
 
@@ -65,7 +65,7 @@ namespace Fishy
             {
                 // Pull back a little so the fight and the fisher both fit.
                 float d = Vector3.Distance(Focus.position, Target.position);
-                wantDistance = Mathf.Lerp(Distance, Distance + 3f, Mathf.InverseLerp(4f, 20f, d));
+                wantDistance = Mathf.Lerp(Distance, Distance + 2.5f, Mathf.InverseLerp(4f, 20f, d));
             }
             currentDistance = Mathf.Lerp(currentDistance, wantDistance, 8f * Time.deltaTime);
             shoulder = Vector3.Lerp(shoulder, wantShoulder, 8f * Time.deltaTime);

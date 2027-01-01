@@ -101,6 +101,10 @@ namespace Fishy
         // --- Secondary: RMB / left shoulder / left trigger (aim, block)
         public static bool SecondaryHeld => MouseHeld(1) || PadHeld(PadButton.LeftShoulder) || PadHeld(PadButton.LeftTrigger);
 
+        /// <summary>Jump: Cross / A / Space.</summary>
+        public static bool JumpDown => KeyDown(KeyCode.Space) || PadDown(PadButton.South);
+        /// <summary>Dodge roll (and cancel a cast): Circle / B / Shift.</summary>
+        public static bool DodgeDown => KeyDown(KeyCode.LeftShift) || PadDown(PadButton.East);
         public static bool DodgeOrYankDown => KeyDown(KeyCode.Space) || PadDown(PadButton.South) || PadDown(PadButton.East);
         public static bool SwapDown => KeyDown(KeyCode.Q) || PadDown(PadButton.North);
         public static bool SnackDown => KeyDown(KeyCode.F) || PadDown(PadButton.West);
@@ -251,6 +255,7 @@ namespace Fishy
                         case "aim": case "block": return "L1";
                         case "dodge": return "Circle";
                         case "yank": return "Cross";
+                        case "jump": return "Cross";
                         case "swap": return "Triangle";
                         case "snack": return "Square";
                         case "steer": return "left stick";
@@ -269,6 +274,7 @@ namespace Fishy
                         case "aim": case "block": return "LB";
                         case "dodge": return "B";
                         case "yank": return "A";
+                        case "jump": return "A";
                         case "swap": return "Y";
                         case "snack": return "X";
                         case "steer": return "left stick";
@@ -287,7 +293,8 @@ namespace Fishy
                 case "light": return "Click";
                 case "heavy": return "Hold click";
                 case "aim": case "block": return "Right mouse";
-                case "dodge": case "yank": return "Space";
+                case "dodge": return "Shift";
+                case "yank": case "jump": return "Space";
                 case "swap": return "Q";
                 case "snack": return "F";
                 case "steer": return "A / D";
@@ -310,6 +317,7 @@ namespace Fishy
             switch (key)
             {
                 case KeyCode.Space: return k.spaceKey.wasPressedThisFrame;
+                case KeyCode.LeftShift: return k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame;
                 case KeyCode.Q: return k.qKey.wasPressedThisFrame;
                 case KeyCode.F: return k.fKey.wasPressedThisFrame;
                 case KeyCode.H: return k.hKey.wasPressedThisFrame;

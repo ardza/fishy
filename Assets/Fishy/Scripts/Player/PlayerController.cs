@@ -18,6 +18,10 @@ namespace Fishy
         public float DodgeSpeed = 14f;
         public float DodgeTime = 0.45f;
         public float DodgeCost = 20f;
+        public float JumpSpeed = 7.5f;
+        float airT;
+        /// <summary>True while off the ground from a jump or a drop.</summary>
+        public bool Airborne => !cc.isGrounded && airT > 0.08f;
         public float IFrameStart = 0.03f, IFrameEnd = 0.3f;
 
         public PlayerMode Mode = PlayerMode.Rod;
@@ -170,7 +174,7 @@ namespace Fishy
             // Dodge roll: Space in fight mode, or with the rod put away and idle.
             bool canDodge = !IsDodging && !CombatBusy && !IsEating && (Mode == PlayerMode.Fight || RodIdle)
                             && (Rod == null || Rod.LastYankFrame != Time.frameCount);
-            if (canDodge && GameInput.DodgeOrYankDown)
+            if (canDodge && GameInput.DodgeDown)
             {
                 if (Stats.TrySpend(DodgeCost))
                 {
@@ -220,7 +224,19 @@ namespace Fishy
             horiz += nudge;
             nudge = Vector3.Lerp(nudge, Vector3.zero, 10f * dt);
 
-            vy = cc.isGrounded ? -2f : vy + Gravity * dt;
+            vy = cc.isGrounded && vy <= 0f ? -2f : vy + Gravity * dt;
+            // Jump (Cross / A / Space): not mid-roll or mid-swing, and not while a fish is on the line
+            // (there Cross yanks it in).
+            bool rodFree = Rod == null || Mode == PlayerMode.Fight || Rod.IsIdle || Rod.Current == FishingRod.State.Waiting;
+            if (GameInput.JumpDown && cc.isGrounded && !IsDodging && !CombatBusy && !IsEating && rodFree
+                && (Rod == null || Rod.LastYankFrame != Time.frameCount))
+            {
+                vy = JumpSpeed;
+                airT = 0f;
+                Sfx.At(Sfx.S.Roll, transform.position, 0.4f, 1.3f);
+                Juice.Dust(transform.position, 4, 0.25f);
+            }
+            if (!cc.isGrounded) airT += dt;
             cc.Move((horiz + Vector3.up * vy) * dt);
 
             // Little dust puffs from the boots while running.
@@ -267,6 +283,11 @@ namespace Fishy
             if (IsDodging)
             {
                 anim.Base("Dodge", dodgeT / DodgeTime, false);
+            }
+            else if (Airborne)
+            {
+                // Mid-jump: a running stride held at full stretch, legs tucking as it comes down.
+                anim.Base("Run", vy > 0f ? 0.2f : 0.3f, false);
             }
             else if (speed > 0.25f)
             {

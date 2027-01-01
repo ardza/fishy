@@ -56,16 +56,10 @@ namespace Fishy
         {
             var world = new GameObject("World").transform;
 
-            // Sand: top surface at y = 0, from the shore back inland.
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.5f, World.ShoreZ - 25f), new Vector3(90f, 1f, 50f), Toon.Hex("6F8F4E"), default, true, "Grass");
-            // Pebbly shore between the grass and the water
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.495f, World.ShoreZ - 3f), new Vector3(90f, 1f, 5f), Toon.Sand, default, false, "Shore");
-            // Wet sand strip
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.49f, World.ShoreZ - 0.8f), new Vector3(90f, 1f, 1.6f), Toon.Hex("A99E82"), default, false, "Wet Shore");
-            // Sloped beach into the water so yanked fish skid onto the sand
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("8F8670"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
-            // Sea floor and water surface
-            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.SeabedY - 0.5f, 30f), new Vector3(90f, 1f, 60f), Toon.DeepSea, default, true, "Seabed");
+            // The modelled shore (Tools/Blender/shore_map.py). Without it, fall back to the shapes below.
+            bool modelled = BuildShoreModel(world);
+            if (!modelled)
+                BuildGreyBoxGround(world);
             Look.BuildSea(world);
             Look.BuildClouds(world);
 
@@ -80,7 +74,66 @@ namespace Fishy
             Wall(world, new Vector3(30f, 1.5f, -10f), new Vector3(1f, 4f, 30f));
             Wall(world, new Vector3(0f, 1.5f, -24f), new Vector3(60f, 4f, 1f));
 
-            // Props
+            if (!modelled)
+                BuildGreyBoxProps(world);
+        }
+
+        /// <summary>
+        /// Loads Resources/World/World_Shore (made by Tools/Blender/shore_map.py, which puts the Bait Shack at
+        /// ShackPosition: change both together). Adds colliders by object name: "Ground" gets a MeshCollider,
+        /// "Col_###" boxes become invisible BoxColliders, everything else is scenery. Returns false if it's missing.
+        /// </summary>
+        static bool BuildShoreModel(Transform world)
+        {
+            var prefab = Resources.Load<GameObject>("World/World_Shore");
+            if (prefab == null) return false;
+            var map = Instantiate(prefab, world);
+            map.name = "Shore Map";
+            FisherModel.ApplyToon(map);
+            foreach (var mf in map.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var go = mf.gameObject;
+                var mr = go.GetComponent<MeshRenderer>();
+                if (mf.sharedMesh == null) continue;
+                if (go.name.StartsWith("Col_"))
+                {
+                    var b = mf.sharedMesh.bounds;
+                    var col = go.AddComponent<BoxCollider>();
+                    col.center = b.center;
+                    col.size = b.size;
+                    if (mr != null) mr.enabled = false;
+                }
+                else if (go.name == "Ground")
+                {
+                    go.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                }
+                else if (mr != null && (go.name == "Decor" || go.name.EndsWith("_Far") || go.name == "Far"))
+                {
+                    // Grass, pebbles and the far side of the bay: no shadows to draw.
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>The old grey-box beach, used when the shore model isn't there.</summary>
+        static void BuildGreyBoxGround(Transform world)
+        {
+            // Sand: top surface at y = 0, from the shore back inland.
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.5f, World.ShoreZ - 25f), new Vector3(90f, 1f, 50f), Toon.Hex("6F8F4E"), default, true, "Grass");
+            // Pebbly shore between the grass and the water
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.495f, World.ShoreZ - 3f), new Vector3(90f, 1f, 5f), Toon.Sand, default, false, "Shore");
+            // Wet sand strip
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -0.49f, World.ShoreZ - 0.8f), new Vector3(90f, 1f, 1.6f), Toon.Hex("A99E82"), default, false, "Wet Shore");
+            // Sloped beach into the water so yanked fish skid onto the sand
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, -1.2f, World.ShoreZ + 1.6f), new Vector3(90f, 1f, 4f), Toon.Hex("8F8670"), new Vector3(22f, 0f, 0f), true, "Beach Slope");
+            // Sea floor and water surface
+            Toon.Part(PrimitiveType.Cube, world, new Vector3(0f, World.SeabedY - 0.5f, 30f), new Vector3(90f, 1f, 60f), Toon.DeepSea, default, true, "Seabed");
+        }
+
+        /// <summary>The old grey-box props (trees, rocks, hut, crates), used when the shore model isn't there.</summary>
+        static void BuildGreyBoxProps(Transform world)
+        {
             // Pine woods behind the shore and along the sides
             var rng = new System.Random(7);
             foreach (var p in new[] { new Vector2(-9f, -8f), new Vector2(-12f, -12f), new Vector2(11f, -10f), new Vector2(17f, -6f), new Vector2(-16f, -7f), new Vector2(14f, -14f) })
@@ -102,7 +155,6 @@ namespace Fishy
             Crate(world, new Vector3(3.5f, 0f, -6f));
             Crate(world, new Vector3(4.3f, 0f, -6.5f));
             Crate(world, new Vector3(3.9f, 0.8f, -6.2f));
-
         }
 
         static void Wall(Transform parent, Vector3 pos, Vector3 size)

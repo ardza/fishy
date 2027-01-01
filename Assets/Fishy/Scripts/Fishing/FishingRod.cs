@@ -114,7 +114,7 @@ namespace Fishy
                 {
                     Charge = Mathf.Clamp01(Charge + dt / ChargeTime);
                     // Changed your mind? The dodge button (Circle / B / Space) puts the cast down.
-                    if (GameInput.DodgeOrYankDown) { Charge = 0f; Current = State.Idle; LastYankFrame = Time.frameCount; GameState.Say("Cast cancelled.", Color.white); break; }
+                    if (GameInput.DodgeDown) { Charge = 0f; Current = State.Idle; LastYankFrame = Time.frameCount; GameState.Say("Cast cancelled.", Color.white); break; }
                     // Let go of the button that started the cast to throw. For the trigger we also count easing
                     // off it (dropping well below the deepest squeeze), in case a controller never reports it fully up.
                     bool released = !GameInput.PrimaryHeldBy(chargeSource);
