@@ -297,6 +297,7 @@ namespace Fishy
             rig.Rod = rod.gameObject;
             rig.RodTip = FisherModel.Find(rod, "RodTip");
             rig.Weapon = BuildWeapon(rig.Grip, kind, 0f, Gear(GearSlot.Weapon)).gameObject;
+            rig.Weapon.AddComponent<WeaponClearance>();
             rig.Weapon.SetActive(false);
 
             var animator = model.GetComponent<Animator>();

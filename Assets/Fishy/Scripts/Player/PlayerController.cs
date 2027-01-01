@@ -15,8 +15,8 @@ namespace Fishy
         public float MoveSpeed = 4.8f;
         public float TurnSpeed = 14f;
         public float Gravity = -25f;
-        public float DodgeSpeed = 11f;
-        public float DodgeTime = 0.4f;
+        public float DodgeSpeed = 14f;
+        public float DodgeTime = 0.45f;
         public float DodgeCost = 20f;
         public float IFrameStart = 0.03f, IFrameEnd = 0.3f;
 
@@ -177,7 +177,13 @@ namespace Fishy
                     dodgeT = 0f;
                     Juice.Dust(transform.position, 5, 0.3f);
                     Sfx.At(Sfx.S.Roll, transform.position, 0.8f);
-                    dodgeDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
+                    // Roll the way you're pushing the stick; with the stick let go, the way you were last
+                    // moving (or facing), never a standstill roll in place.
+                    dodgeDir = wish.sqrMagnitude > 0.01f ? wish.normalized
+                             : lastMoveDir.sqrMagnitude > 0.01f && Time.time - lastMoveAt < 0.25f ? lastMoveDir : transform.forward;
+                    dodgeDir.y = 0f;
+                    dodgeDir.Normalize();
+                    transform.rotation = Quaternion.LookRotation(dodgeDir);   // turn into the roll at once
                 }
             }
 
@@ -186,7 +192,8 @@ namespace Fishy
             {
                 dodgeT += dt;
                 float k = 1f - dodgeT / DodgeTime;
-                horiz = dodgeDir * DodgeSpeed * Mathf.Lerp(0.35f, 1f, k);
+                // Fast out of the gate, easing off at the end so it flows back into running.
+                horiz = dodgeDir * DodgeSpeed * Mathf.Lerp(0.4f, 1f, k * k);
                 Stats.Invulnerable = dodgeT > IFrameStart && dodgeT < IFrameEnd;
                 Face(dodgeDir, 30f);
                 if (dodgeT >= DodgeTime)
@@ -209,6 +216,7 @@ namespace Fishy
                 else if (wish.sqrMagnitude > 0.01f) Face(wish, TurnSpeed);
             }
 
+            if (!IsDodging && wish.sqrMagnitude > 0.01f) { lastMoveDir = wish.normalized; lastMoveAt = Time.time; }
             horiz += nudge;
             nudge = Vector3.Lerp(nudge, Vector3.zero, 10f * dt);
 
@@ -231,6 +239,8 @@ namespace Fishy
         }
 
         float stepDust;
+        Vector3 lastMoveDir;
+        float lastMoveAt = -9f;
 
         bool RodIdle => Rod == null || Rod.IsIdle;
         bool CombatBusy => Combat != null && Combat.Busy;

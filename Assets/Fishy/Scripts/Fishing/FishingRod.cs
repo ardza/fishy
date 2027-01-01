@@ -104,15 +104,36 @@ namespace Fishy
                     {
                         Current = State.Charging;
                         Charge = 0f;
+                        chargeSource = GameInput.PrimaryDownSource;
+                        triggerPeak = GameInput.RightTriggerRaw;
+                        fullFor = 0f;
                     }
                     break;
 
                 case State.Charging:
+                {
                     Charge = Mathf.Clamp01(Charge + dt / ChargeTime);
                     // Changed your mind? The dodge button (Circle / B / Space) puts the cast down.
-                    if (GameInput.DodgeOrYankDown) { Charge = 0f; Current = State.Idle; GameState.Say("Cast cancelled.", Color.white); break; }
-                    if (!GameInput.PrimaryHeld) Cast();
+                    if (GameInput.DodgeOrYankDown) { Charge = 0f; Current = State.Idle; LastYankFrame = Time.frameCount; GameState.Say("Cast cancelled.", Color.white); break; }
+                    // Let go of the button that started the cast to throw. For the trigger we also count easing
+                    // off it (dropping well below the deepest squeeze), in case a controller never reports it fully up.
+                    bool released = !GameInput.PrimaryHeldBy(chargeSource);
+                    if (chargeSource == GameInput.PressSource.Trigger)
+                    {
+                        float v = GameInput.RightTriggerRaw;
+                        triggerPeak = Mathf.Max(triggerPeak, v);
+                        if (triggerPeak > 0.5f && v < triggerPeak - 0.35f) released = true;
+                    }
+                    // Held at full power for a moment: it throws itself, so a cast can never get stuck.
+                    fullFor = Charge >= 1f ? fullFor + dt : 0f;
+                    if (fullFor > 0.9f)
+                    {
+                        if (!released) Debug.Log($"[Fishy] Full-power cast thrown automatically (source {chargeSource}, trigger {GameInput.RightTriggerRaw:0.00}, peak {triggerPeak:0.00}).");
+                        released = true;
+                    }
+                    if (released) SafeCast();
                     break;
+                }
 
                 case State.Flying:
                     timer += dt;
@@ -120,7 +141,8 @@ namespace Fishy
                     {
                         if (timer < WhipDelay + releaseCatchUp) break;
                         pendingCast = false;
-                        LaunchBobber(Player.Rig.RodTip.position, pendingVel);
+                        try { LaunchBobber(Player.Rig.RodTip.position, pendingVel); }
+                        catch (System.Exception e) { Debug.LogException(e); GameState.Say("Cast failed: " + e.Message, Toon.Red); Current = State.Idle; break; }
                         timer = WhipDelay + releaseCatchUp;
                         break;
                     }
@@ -284,6 +306,23 @@ namespace Fishy
 
         Vector3 pendingVel;
         bool pendingCast;
+
+        GameInput.PressSource chargeSource;
+        float triggerPeak, fullFor;
+
+        /// <summary>Throws; if anything goes wrong it reports it on screen and puts the rod down instead of freezing.</summary>
+        void SafeCast()
+        {
+            try { Cast(); }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                GameState.Say("Cast failed: " + e.Message, Toon.Red);
+                Charge = 0f;
+                pendingCast = false;
+                Current = State.Idle;
+            }
+        }
 
         void Cast()
         {

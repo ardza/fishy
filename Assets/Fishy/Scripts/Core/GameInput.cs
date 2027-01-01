@@ -67,6 +67,33 @@ namespace Fishy
         // --- Primary: LMB / right trigger (cast, strike, reel, attack)
         public static bool PrimaryDown => MouseDown(0) || PadDown(PadButton.RightTrigger) || PadDown(PadButton.RightShoulder);
         public static bool PrimaryHeld => MouseHeld(0) || PadHeld(PadButton.RightTrigger) || PadHeld(PadButton.RightShoulder);
+        /// <summary>Which button started a primary press this frame, so a charge only watches that one button.</summary>
+        public enum PressSource { None, Mouse, Trigger, Shoulder }
+        public static PressSource PrimaryDownSource =>
+            MouseDown(0) ? PressSource.Mouse : PadDown(PadButton.RightTrigger) ? PressSource.Trigger : PadDown(PadButton.RightShoulder) ? PressSource.Shoulder : PressSource.None;
+        public static bool PrimaryHeldBy(PressSource s)
+        {
+            switch (s)
+            {
+                case PressSource.Mouse: return MouseHeld(0);
+                case PressSource.Trigger: return PadHeld(PadButton.RightTrigger);
+                case PressSource.Shoulder: return PadHeld(PadButton.RightShoulder);
+                default: return PrimaryHeld;
+            }
+        }
+        /// <summary>How far the right trigger is squeezed, 0..1 (raw, before any processing).</summary>
+        public static float RightTriggerRaw
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                var g = Gamepad.current;
+                return g == null ? 0f : Mathf.Clamp01(g.rightTrigger.ReadUnprocessedValue());
+#else
+                return 0f;
+#endif
+            }
+        }
         public static bool PrimaryUp => MouseUp(0) || PadUp(PadButton.RightTrigger) || PadUp(PadButton.RightShoulder);
         /// <summary>The trigger means "heavy" right away on a gamepad.</summary>
         public static bool HeavyButtonDown => PadDown(PadButton.RightTrigger);
