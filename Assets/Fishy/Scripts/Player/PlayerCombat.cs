@@ -39,16 +39,20 @@ namespace Fishy
                     break;
                 case Phase.Windup:
                 {
-                    float hitAt = heavy ? 0.45f : 0.3f;
+                    float hitAt = heavy ? 0.55f : 0.45f;   // the frame the blade lands in the Blender clips
                     float wind = heavy ? w.HeavyWindup : w.LightWindup;
                     float from = heavy ? 0.4f : 0f;   // a charged heavy is already wound up
-                    anim.Upper(heavy ? "AttackHeavy" : "AttackLight", Mathf.Lerp(from, hitAt, Mathf.Clamp01(t / Mathf.Max(0.01f, wind))), false);
+                    float nt = Mathf.Lerp(from, hitAt, Mathf.Clamp01(t / Mathf.Max(0.01f, wind)));
+                    // The whole body swings (the step, the crouch, the lunge), not just the arms.
+                    anim.Base(heavy ? "AttackHeavy" : "AttackLight", nt, false);
+                    anim.Upper(heavy ? "AttackHeavy" : "AttackLight", nt, false);
                     break;
                 }
                 case Phase.Recovery:
                 {
-                    float hitAt = heavy ? 0.45f : 0.3f;
+                    float hitAt = heavy ? 0.55f : 0.45f;   // the frame the blade lands in the Blender clips
                     float k = Mathf.Clamp01(t / Mathf.Max(0.05f, w.Recovery));
+                    anim.Base(heavy ? "AttackHeavy" : "AttackLight", Mathf.Lerp(hitAt, 1f, k), false);
                     anim.Upper(heavy ? "AttackHeavy" : "AttackLight", Mathf.Lerp(hitAt, 1f, k), false);
                     break;
                 }

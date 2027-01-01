@@ -600,26 +600,59 @@ def fight_ready(p):
             "Thigh.L": (-10, 0, 4), "Thigh.R": (12, 0, -4), "Shin.L": (10, 0, 0), "Shin.R": (14, 0, 0), "Chest": (-4 + S(a) * 1.5, 0, 10),
             "Hips": (0, 0, -6), "loc": (0, -0.03 + S(a) * 0.006, 0), "Head": (2, 0, -8)}
 
+def seq(p, keys):
+    """Plays through a list of (time, pose) keys with eased blends, so a swing follows an arc through
+    its in-between poses instead of cutting a straight line from wind-up to hit."""
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if p <= t1:
+            k = (p - t0) / max(1e-6, t1 - t0)
+            return lerp_pose(a, b, ease(max(0.0, min(1.0, k))))
+    return dict(keys[-1][1])
+
+TWO_HANDED = KIND == "Anchor"   # the greatsword is swung with both hands
+
 def attack_light(p):
-    wind = {"UpperArm.R": (-130, 0, -40), "ForeArm.R": (-60, 0, 0), "Hand.R": (20, 0, 0), "Chest": (0, 0, -30), "UpperArm.L": (-30, 0, 20), "ForeArm.L": (-80, 0, 0)}
-    hit = {"UpperArm.R": (-60, 0, 20), "ForeArm.R": (-10, 0, 0), "Hand.R": (-30, 0, 0), "Chest": (-8, 0, 30), "UpperArm.L": (10, 0, 15), "ForeArm.L": (-60, 0, 0),
-           "Thigh.R": (-14, 0, 0), "Shin.R": (10, 0, 0), "Thigh.L": (12, 0, 0), "loc": (0, -0.03, 0)}
+    # A horizontal slash: load up over the right shoulder with the chest turned away, whip across at
+    # shoulder height stepping into it, carry through past the left side, then settle back to guard.
     rest = fight_ready(0)
-    if p < 0.3: return lerp_pose(rest, wind, ease(p / 0.3))
-    if p < 0.45: return lerp_pose(wind, hit, ease((p - 0.3) / 0.15))
-    return lerp_pose(hit, rest, ease((p - 0.45) / 0.55))
+    load = {"UpperArm.R": (-175, 0, -50), "ForeArm.R": (-65, 0, 0), "Hand.R": (35, 0, 0), "Chest": (10, 0, -34), "Hips": (2, 0, -12),
+            "Head": (-6, 0, 18), "UpperArm.L": (-55, 0, 35), "ForeArm.L": (-85, 0, 0),
+            "Thigh.R": (14, 0, -4), "Shin.R": (22, 0, 0), "Thigh.L": (-10, 0, 4), "Shin.L": (12, 0, 0), "loc": (0, -0.05, 0)}
+    mid = {"UpperArm.R": (-115, 0, -12), "ForeArm.R": (-25, 0, 0), "Hand.R": (5, 0, 0), "Chest": (-6, 0, 0), "Hips": (-4, 0, 0),
+           "Head": (2, 0, 4), "UpperArm.L": (-30, 0, 25), "ForeArm.L": (-70, 0, 0),
+           "Thigh.L": (-26, 0, 2), "Shin.L": (18, 0, 0), "Thigh.R": (16, 0, -2), "Shin.R": (12, 0, 0), "loc": (0, -0.08, 0)}
+    hit = {"UpperArm.R": (-50, 0, 32), "ForeArm.R": (-5, 0, 0), "Hand.R": (-40, 0, 0), "Chest": (-16, 0, 30), "Hips": (-6, 0, 12),
+           "Head": (10, 0, -16), "UpperArm.L": (-5, 0, 30), "ForeArm.L": (-55, 0, 0),
+           "Thigh.L": (-34, 0, 2), "Shin.L": (26, 0, 0), "Thigh.R": (22, 0, -2), "Shin.R": (12, 0, 0), "Foot.L": (-6, 0, 0), "loc": (0, -0.11, 0)}
+    over = {"UpperArm.R": (-32, 0, 48), "ForeArm.R": (-22, 0, 0), "Hand.R": (-45, 0, 0), "Chest": (-14, 0, 38), "Hips": (-5, 0, 15),
+            "Head": (8, 0, -20), "UpperArm.L": (0, 0, 28), "ForeArm.L": (-50, 0, 0),
+            "Thigh.L": (-30, 0, 2), "Shin.L": (22, 0, 0), "Thigh.R": (20, 0, -2), "Shin.R": (10, 0, 0), "loc": (0, -0.09, 0)}
+    if TWO_HANDED:   # the left hand follows the right on the grip
+        for pose, l in ((load, (-165, 0, -20)), (mid, (-110, 0, 8)), (hit, (-55, 0, 20)), (over, (-40, 0, 30))):
+            pose["UpperArm.L"] = l; pose["ForeArm.L"] = (-45, 0, 0)
+    return seq(p, [(0.0, rest), (0.26, load), (0.31, load), (0.38, mid), (0.45, hit), (0.6, over), (1.0, rest)])
 
 def attack_heavy(p):
-    wind = {"UpperArm.R": (-192, 0, 40), "ForeArm.R": (-50, 0, 0), "Hand.R": (25, 0, 0), "UpperArm.L": (-186, 0, -40), "ForeArm.L": (-55, 0, 0),
-            "Chest": (15, 0, -10), "Hips": (6, 0, 0), "Head": (-8, 0, 0), "Thigh.R": (14, 0, 0), "Thigh.L": (-6, 0, 0), "loc": (0, 0.03, 0)}
-    slam = {"UpperArm.R": (-50, 0, 0), "ForeArm.R": (-5, 0, 0), "Hand.R": (-40, 0, 0), "UpperArm.L": (-55, 0, 0), "ForeArm.L": (-10, 0, 0),
-            "Chest": (-30, 0, 5), "Hips": (-10, 0, 0), "Head": (15, 0, 0), "Thigh.L": (-35, 0, 0), "Shin.L": (40, 0, 0), "Thigh.R": (25, 0, 0), "Shin.R": (30, 0, 0),
-            "Foot.L": (-5, 0, 0), "loc": (0, -0.12, 0)}
+    # An overhead slam: crouch, rise up onto the toes with the weapon high behind the head and the back arched,
+    # bring it over in a big arc into a deep lunge, hold the impact, then haul it back up to guard.
     rest = fight_ready(0)
-    if p < 0.45: return lerp_pose(rest, wind, ease(p / 0.45))
-    if p < 0.55: return lerp_pose(wind, slam, ease((p - 0.45) / 0.1))
-    if p < 0.7: return slam
-    return lerp_pose(slam, rest, ease((p - 0.7) / 0.3))
+    crouch = {"UpperArm.R": (-80, 0, -30), "ForeArm.R": (-80, 0, 0), "Hand.R": (10, 0, 0), "UpperArm.L": (-70, 0, 30), "ForeArm.L": (-80, 0, 0),
+              "Chest": (-14, 0, -12), "Hips": (-6, 0, -6), "Head": (10, 0, 6), "Thigh.L": (-30, 0, 4), "Thigh.R": (18, 0, -4),
+              "Shin.L": (40, 0, 0), "Shin.R": (38, 0, 0), "loc": (0, -0.12, 0)}
+    wind = {"UpperArm.R": (-148, 0, 25), "ForeArm.R": (-55, 0, 0), "Hand.R": (10, 0, 0), "UpperArm.L": (-142, 0, -25), "ForeArm.L": (-60, 0, 0),
+            "Chest": (22, 0, -8), "Hips": (8, 0, -4), "Head": (-14, 0, 4), "Thigh.R": (16, 0, -2), "Thigh.L": (-10, 0, 2),
+            "Shin.R": (6, 0, 0), "Foot.R": (-12, 0, 0), "loc": (0, 0.04, 0)}
+    arc = {"UpperArm.R": (-168, 0, 10), "ForeArm.R": (-15, 0, 0), "Hand.R": (-35, 0, 0), "UpperArm.L": (-162, 0, -10), "ForeArm.L": (-18, 0, 0),
+           "Chest": (-6, 0, 0), "Hips": (-2, 0, 0), "Head": (4, 0, 0), "Thigh.L": (-28, 0, 0), "Shin.L": (22, 0, 0),
+           "Thigh.R": (20, 0, 0), "Shin.R": (16, 0, 0), "loc": (0, -0.03, 0)}
+    slam = {"UpperArm.R": (-45, 0, 0), "ForeArm.R": (-5, 0, 0), "Hand.R": (-45, 0, 0), "UpperArm.L": (-50, 0, 0), "ForeArm.L": (-10, 0, 0),
+            "Chest": (-36, 0, 4), "Hips": (-14, 0, 0), "Head": (20, 0, 0), "Thigh.L": (-48, 0, 0), "Shin.L": (55, 0, 0),
+            "Thigh.R": (30, 0, 0), "Shin.R": (36, 0, 0), "Foot.L": (-8, 0, 0), "loc": (0, -0.18, 0)}
+    settle = dict(slam); settle["Chest"] = (-30, 0, 4); settle["loc"] = (0, -0.16, 0); settle["Head"] = (14, 0, 0)
+    if not TWO_HANDED:   # one-handers keep the free arm out for balance instead of on the grip
+        for pose in (wind, arc, slam, settle):
+            pose["UpperArm.L"] = (-40, 0, 45); pose["ForeArm.L"] = (-50, 0, 0)
+    return seq(p, [(0.0, rest), (0.14, crouch), (0.42, wind), (0.47, wind), (0.51, arc), (0.55, slam), (0.7, settle), (1.0, rest)])
 
 def block(p):
     a = TAU * p
@@ -854,7 +887,7 @@ if PREVIEW:
             travel += 0 if SHEET else speeds.get(an, 0) / 24.0
             arm_obj.location = (0, -travel, 0)
             base = Vector((0, -travel, 1.2))
-            off = Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else (Vector((0.0, -4.6, 0.1)) if os.environ.get("FRONT") else Vector((2.9, -3.7, 0.1)))
+            off = Vector((1.6, 4.2, 0.9)) if os.environ.get("BACK") else Vector((5.0, 0, 0.1)) if os.environ.get("SIDE") else (Vector((0.0, -4.6, 0.1)) if os.environ.get("FRONT") else Vector((2.9, -3.7, 0.1)))
             if os.environ.get("CLOSE"):   # close-up on the hands
                 base = Vector((0.0, -travel - 0.25, 1.5)); off = Vector((float(os.environ.get("CLOSE")), -2.1, 0.12))
             cam.location = base + off
